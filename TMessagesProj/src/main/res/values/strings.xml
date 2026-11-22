@@ -11682,9 +11682,11 @@
     <!-- Kaven A/B polls (KAVEN.md) -->
     <string name="KavenPollVersions">Versions</string>
     <string name="KavenPollVersionsInfo">Each reader sees one version. Compare the results later.</string>
-    <string name="KavenPollVersionBHint">Version B: the question, worded differently</string>
+    <string name="KavenPollVersionBHint">Version B: reword the question, or add a picture</string>
     <string name="KavenPollNeutralHint">Neutral version (optional)</string>
-    <string name="KavenPollVersionsNoMedia">A poll with versions can\'t have pictures yet. Remove the picture, or turn off Versions.</string>
+    <string name="KavenPollVersionsNoMedia">In a poll with versions, only the questions can have pictures. Remove the picture from the answer, or turn off Versions.</string>
+    <string name="KavenPollRevealHint">Tap to see the picture</string>
+    <string name="KavenPollRevealFirst">Tap the picture first, then vote.</string>
     <string name="KavenPollWithVersions">Poll with versions</string>
     <string name="KavenPollVersionsPosted">Posted %1$d versions. This account sees version %2$s.</string>
     <string name="KavenPollVersionsPostedNeutral">Posted %1$d versions. This account sees the neutral version.</string>

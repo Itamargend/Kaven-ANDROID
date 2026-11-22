@@ -414,6 +414,7 @@ class ChatMessagePoll {
                 final int mediaWidth = cell.backgroundWidth - dp(13) - dp(2) - dp(2);
                 String attachPath = PollAttachedMediaPack.getAttachPath(messageObject.messageOwner, PollAttachedMediaPack.INDEX_DESCRIPTION);
                 contentDrawable.setMedia(messageObject, media.attached_media, messageObject, mediaWidth, attachPath, !messageIdChanged);
+                contentDrawable.kavenBlurred = KavenAbPolls.isVoteLocked(messageObject, cell.currentAccount);
                 if (contentDrawable.isHasMedia()) {
                     contentWidth = mediaWidth;
                     contentHeight = contentDrawable.getHeightForWidth(contentWidth);
@@ -1018,6 +1019,9 @@ class ChatMessagePoll {
                     cell.didClickedPollImage(cell, button.pollButtonDrawable.getImageReceiver(), button.answer, button.answer.media, event.getX(), event.getY(), button.answer.unshuffled_index);
                 } else if (cell.currentMessageObject.scheduled) {
                     Toast.makeText(cell.getContext(), getString(cell.currentMessageObject.isTodo() ? R.string.MessageScheduledTodo : R.string.MessageScheduledVote), Toast.LENGTH_LONG).show();
+                } else if (contentDrawable != null && contentDrawable.kavenBlurred && !cell.pollVoted && !cell.pollClosed) {
+                    // Kaven: no vote until the picture is revealed.
+                    Toast.makeText(cell.getContext(), getString(R.string.KavenPollRevealFirst), Toast.LENGTH_SHORT).show();
                 } else {
                     PollButton button = cell.pollButtons.get(cell.pressedVoteButton);
                     TLRPC.PollAnswer answer = button.answer;
@@ -1149,7 +1153,13 @@ class ChatMessagePoll {
             if (mediaPressedIndex != PollAttachedMediaPack.INDEX_NONE) {
                 cell.playSoundEffect(SoundEffectConstants.CLICK);
                 if (mediaPressedIndex == PollAttachedMediaPack.INDEX_DESCRIPTION) {
-                    cell.didClickedPollImage(cell, contentDrawable.getImageReceiver(), null, contentDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_DESCRIPTION);
+                    if (contentDrawable.kavenBlurred) {
+                        // Kaven: the first tap reveals the picture and unlocks the vote; the tap is logged (KAVEN.md).
+                        KavenAbPolls.markRevealed(cell.currentMessageObject, cell.currentAccount);
+                        contentDrawable.kavenBlurred = false;
+                    } else {
+                        cell.didClickedPollImage(cell, contentDrawable.getImageReceiver(), null, contentDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_DESCRIPTION);
+                    }
                 } else if (mediaPressedIndex == PollAttachedMediaPack.INDEX_EXPLANATION) {
                     cell.didClickedPollImage(cell, explanationDrawable.getImageReceiver(), null, explanationDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_EXPLANATION);
                 }
