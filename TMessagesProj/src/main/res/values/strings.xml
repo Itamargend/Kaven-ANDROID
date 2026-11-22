@@ -11679,4 +11679,10 @@
     <string name="FpnvConsentSimSlot">SIM Slot</string>
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
+    <!-- Kaven A/B polls (KAVEN.md) -->
+    <string name="KavenPollVersions">Versions</string>
+    <string name="KavenPollVersionsInfo">Each reader sees one version. Compare the results later.</string>
+    <string name="KavenPollVersionBHint">Version B: the question, worded differently</string>
+    <string name="KavenPollNeutralHint">Neutral version (optional)</string>
+    <string name="KavenPollVersionsNoMedia">A poll with versions can\'t have pictures yet. Remove the picture, or turn off Versions.</string>
 </resources>
