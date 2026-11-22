@@ -59,6 +59,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.utils.CountdownTimer;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.messenger.utils.tlutils.TlUtils;
@@ -179,6 +180,10 @@ class ChatMessagePoll {
                 subtitle = getString(R.string.PublicPoll);
             } else {
                 subtitle = getString(R.string.AnonymousPoll);
+            }
+            // Kaven: readers are told the poll has versions (KAVEN.md).
+            if (KavenAbPolls.tagOf(messageObject) != null) {
+                subtitle = cell.pollClosed ? getString(R.string.FinalResults) + " · " + getString(R.string.KavenPollWithVersions) : getString(R.string.KavenPollWithVersions);
             }
             cell.lastPoll = media.poll;
             cell.lastPollResults = media.results.results;

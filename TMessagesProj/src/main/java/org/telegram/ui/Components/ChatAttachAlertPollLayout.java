@@ -919,6 +919,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         poll.poll.question.entities = questionEntities;
 
         final String kavenGroupId = kavenVersionsOn() ? KavenAbTag.newGroupId() : null;
+        final int kavenVersionCount = TextUtils.isEmpty(getFixedString(kavenNeutralQuestion)) ? 2 : 3;
         ArrayList<Integer> correctAnswers = new ArrayList<>(maxAnswersCount);
         for (int a = 0; a < answers.length; a++) {
             if (TextUtils.isEmpty(getFixedString(answers[a]))) {
@@ -943,7 +944,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             answer.text.text = answerText.toString();
             answer.text.entities = answerEntities;
             if (kavenGroupId != null) {
-                answer.option = KavenAbTag.encode(poll.poll.answers.size(), kavenGroupId, 0, KavenAbTag.VERSION_A);
+                answer.option = KavenAbTag.encode(poll.poll.answers.size(), kavenGroupId, 0, KavenAbTag.VERSION_A, kavenVersionCount);
             } else {
                 answer.option = new byte[1];
                 answer.option[0] = (byte) (48 + poll.poll.answers.size());
@@ -971,9 +972,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         final ArrayList<TLRPC.TL_messageMediaPoll> polls = new ArrayList<>();
         polls.add(poll);
         if (kavenGroupId != null) {
-            polls.add(kavenCopyForVersion(poll, kavenVersionBQuestion, kavenGroupId, KavenAbTag.VERSION_B));
-            if (!TextUtils.isEmpty(getFixedString(kavenNeutralQuestion))) {
-                polls.add(kavenCopyForVersion(poll, kavenNeutralQuestion, kavenGroupId, KavenAbTag.VERSION_NEUTRAL));
+            polls.add(kavenCopyForVersion(poll, kavenVersionBQuestion, kavenGroupId, KavenAbTag.VERSION_B, kavenVersionCount));
+            if (kavenVersionCount == 3) {
+                polls.add(kavenCopyForVersion(poll, kavenNeutralQuestion, kavenGroupId, KavenAbTag.VERSION_NEUTRAL, kavenVersionCount));
             }
         }
         ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
@@ -991,6 +992,15 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 }
                 parentAlert.dismiss(true);
             }
+            if (kavenGroupId != null) {
+                // Kaven: the owner's account sees one version too, so say which, or the other polls look lost.
+                final KavenAbTag tag = KavenAbTag.decode(poll.poll.answers.get(0).option);
+                final char seen = tag.versionFor(UserConfig.getInstance(parentAlert.currentAccount).getClientUserId());
+                final String posted = seen == KavenAbTag.VERSION_NEUTRAL
+                    ? formatString(R.string.KavenPollVersionsPostedNeutral, polls.size())
+                    : formatString(R.string.KavenPollVersionsPosted, polls.size(), String.valueOf(seen));
+                Toast.makeText(getContext(), posted, Toast.LENGTH_LONG).show();
+            }
         });
     }
 
@@ -999,7 +1009,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     /** Kaven A/B polls: a copy of the poll with another question, its answers tagged for that version. */
-    private TLRPC.TL_messageMediaPoll kavenCopyForVersion(TLRPC.TL_messageMediaPoll source, CharSequence question, String groupId, char version) {
+    private TLRPC.TL_messageMediaPoll kavenCopyForVersion(TLRPC.TL_messageMediaPoll source, CharSequence question, String groupId, char version, int versionCount) {
         CharSequence questionText = getFixedString(question);
         CharSequence[] questionCharSequence = new CharSequence[]{questionText};
         ArrayList<TLRPC.MessageEntity> questionEntities = MediaDataController.getInstance(parentAlert.currentAccount).getEntities(questionCharSequence, true);
@@ -1037,7 +1047,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             answer.text = new TLRPC.TL_textWithEntities();
             answer.text.text = sourceAnswer.text.text;
             answer.text.entities = sourceAnswer.text.entities;
-            answer.option = KavenAbTag.encode(a, groupId, 0, version);
+            answer.option = KavenAbTag.encode(a, groupId, 0, version, versionCount);
             copy.poll.answers.add(answer);
         }
         copy.results = new TLRPC.TL_pollResults();

@@ -11685,4 +11685,7 @@
     <string name="KavenPollVersionBHint">Version B: the question, worded differently</string>
     <string name="KavenPollNeutralHint">Neutral version (optional)</string>
     <string name="KavenPollVersionsNoMedia">A poll with versions can\'t have pictures yet. Remove the picture, or turn off Versions.</string>
+    <string name="KavenPollWithVersions">Poll with versions</string>
+    <string name="KavenPollVersionsPosted">Posted %1$d versions. This account sees version %2$s.</string>
+    <string name="KavenPollVersionsPostedNeutral">Posted %1$d versions. This account sees the neutral version.</string>
 </resources>

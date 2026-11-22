@@ -195,6 +195,7 @@ import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.camera.CameraView;
@@ -21535,6 +21536,10 @@ public class ChatActivity extends BaseFragment implements
                     startLoadFromMessageId = messArr.get(a - 1).getId();
                     break;
                 }
+                // Kaven: don't open the chat on a hidden poll version; step on, past consecutive versions.
+                if (obj.getId() == startLoadFromMessageId && KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
+                    startLoadFromMessageId = messArr.get(a - 1).getId();
+                }
             }
         }
 
@@ -21916,6 +21921,10 @@ public class ChatActivity extends BaseFragment implements
 
             TLRPC.MessageAction action = obj.messageOwner.action;
             if (obj.type < 0 || loadIndex == 1 && action instanceof TLRPC.TL_messageActionChatMigrateTo) {
+                continue;
+            }
+            // Kaven: each reader sees one version of a versioned poll.
+            if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
                 continue;
             }
 
@@ -26472,6 +26481,9 @@ public class ChatActivity extends BaseFragment implements
                 if (obj.type < 0 || messagesDict[0].indexOfKey(messageId) >= 0) {
                     continue;
                 }
+                if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
+                    continue;
+                }
                 if (currentChat != null && currentChat.creator && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && (action instanceof TLRPC.TL_messageActionChatCreate || action instanceof TLRPC.TL_messageActionChatEditPhoto && messages.size() < 2)) {
                     continue;
                 }
@@ -26606,6 +26618,9 @@ public class ChatActivity extends BaseFragment implements
                     avatarContainer.setTime(action.encryptedAction.ttl_seconds, true);
                 }
                 if (obj.type < 0 || messagesDict[0].indexOfKey(messageId) >= 0) {
+                    continue;
+                }
+                if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
                     continue;
                 }
                 if (currentChat != null && currentChat.creator && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && (action instanceof TLRPC.TL_messageActionChatCreate || action instanceof TLRPC.TL_messageActionChatEditPhoto && messages.size() < 2)) {
