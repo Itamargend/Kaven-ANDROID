@@ -4784,7 +4784,10 @@ public class LocaleController {
         final Context context = ApplicationLoader.applicationContext;
         String value;
 
-        if (BuildVars.USE_CLOUD_STRINGS) {
+        // Kaven: the build has its own name (KAVEN.md); Telegram's cloud strings would turn it back into "Telegram".
+        final boolean kavenAppName = stringRes == R.string.AppName || stringRes == R.string.AppNameBeta
+            || "AppName".equals(key) || "AppNameBeta".equals(key);
+        if (BuildVars.USE_CLOUD_STRINGS && !kavenAppName) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
                 return value;

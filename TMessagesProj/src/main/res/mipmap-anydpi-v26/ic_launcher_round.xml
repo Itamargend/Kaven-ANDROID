@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Kaven: the build has its own icon, not Telegram's (KAVEN.md). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/icon_background_round" />
-    <foreground android:drawable="@mipmap/icon_foreground_round" />
-    <monochrome android:drawable="@drawable/icon_plane" />
+    <background android:drawable="@drawable/kaven_icon_background" />
+    <foreground android:drawable="@drawable/kaven_icon_foreground" />
+    <monochrome android:drawable="@drawable/kaven_icon_monochrome" />
 </adaptive-icon>
