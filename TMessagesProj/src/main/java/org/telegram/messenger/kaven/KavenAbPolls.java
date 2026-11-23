@@ -157,7 +157,15 @@ public final class KavenAbPolls {
         return ApplicationLoader.applicationContext.getSharedPreferences(PREFERENCES + account, Context.MODE_PRIVATE);
     }
 
+    /**
+     * Keyed by the poll's group and question, not the message ID: a poll that was just posted has a temporary ID
+     * until the server confirms it, and a tap made in that moment must still count afterwards.
+     */
     private static String revealKey(MessageObject messageObject) {
+        KavenAbTag tag = tagOf(messageObject);
+        if (tag != null) {
+            return "revealed_" + messageObject.getDialogId() + "_" + tag.groupId + "_" + tag.questionIndex;
+        }
         return "revealed_" + messageObject.getDialogId() + "_" + messageObject.getId();
     }
 }
