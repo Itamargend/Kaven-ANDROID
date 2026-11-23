@@ -57,7 +57,10 @@ drift as the code changes; if one has moved, search for the named function. Andr
 - Reader: `ChatHistoryEntriesForView` hides other versions, `ChatListItemStrings` previews "Poll with versions", the
   poll bubble shows the label, `ChatMessageInteractiveMediaNode` covers the picture with Telegram's own spoiler (blur
   and dust) plus "Tap to see the picture", and `ChatController`'s `requestSelectMessagePollOptions` refuses votes until
-  the tap and logs every vote.
+  the tap and logs every vote. Retract Vote takes another path (`requestUnvoteInMessage` in
+  `ChatControllerLoadDisplayNode`), which logs the retracted vote.
+- Reveal state on both apps is keyed by chat, poll group and question, not by message ID: a just-posted poll keeps a
+  temporary ID until the server confirms it.
 
 ## Android
 
