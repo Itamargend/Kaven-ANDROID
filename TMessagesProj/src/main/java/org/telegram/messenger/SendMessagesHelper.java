@@ -5302,7 +5302,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 PollAttachedMediaPack.setAttachPath(newMsg, newMsg.attachPath, pollIndex);
                 newMsg.media = pollSendParams.poll;
-                newMsg.message = pollSendParams.caption;
+                // Kaven: a poll without a caption left the text null, so MessageObject.createMessageSendInfo skipped
+                // the video settings ("ve"), scheduleVideoConvert got none, and a poll video never converted or sent.
+                newMsg.message = pollSendParams.caption != null ? pollSendParams.caption : "";
                 if (pollSendParams.entities != null && !pollSendParams.entities.isEmpty()) {
                     newMsg.entities = pollSendParams.entities;
                     newMsg.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;
