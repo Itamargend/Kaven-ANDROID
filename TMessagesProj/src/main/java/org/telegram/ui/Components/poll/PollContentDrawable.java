@@ -36,6 +36,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.WebFile;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ClipRoundedDrawable;
@@ -489,6 +490,7 @@ public class PollContentDrawable extends Drawable implements DownloadController.
                 bounds.centerX() + dp(22), bounds.centerY() + dp(22));
 
             if (isVideo && videoDurationText != null) {
+                kavenUpdateVideoBadge();
                 canvas.drawRoundRect(
                     bounds.left + dp(6),
                     bounds.top + dp(6),
@@ -530,6 +532,26 @@ public class PollContentDrawable extends Drawable implements DownloadController.
                 setIcon(getDefaultIcon(), true);
             }
             radialProgress.draw(canvas);
+        }
+    }
+
+    /** Kaven A/B polls (KAVEN.md): while a version's video locks the vote, its duration badge says to watch it. */
+    private boolean kavenVideoLocked;
+    private String kavenBadgeString;
+
+    public void setKavenVideoLocked(boolean locked) {
+        kavenVideoLocked = locked;
+    }
+
+    private void kavenUpdateVideoBadge() {
+        if (kavenVideoLocked && messageObject != null && KavenAbPolls.lockReason(messageObject, messageObject.currentAccount) != KavenAbPolls.LOCK_VIDEO) {
+            kavenVideoLocked = false; // played to the end in the viewer, or voted
+        }
+        final String duration = AndroidUtilities.formatLongDuration(videoDuration);
+        final String text = kavenVideoLocked ? duration + " · " + LocaleController.getString(R.string.KavenPollWatchHint) : duration;
+        if (!text.equals(kavenBadgeString)) {
+            kavenBadgeString = text;
+            videoDurationText.setText(text);
         }
     }
 

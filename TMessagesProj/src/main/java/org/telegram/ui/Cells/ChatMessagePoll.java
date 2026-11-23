@@ -414,7 +414,10 @@ class ChatMessagePoll {
                 final int mediaWidth = cell.backgroundWidth - dp(13) - dp(2) - dp(2);
                 String attachPath = PollAttachedMediaPack.getAttachPath(messageObject.messageOwner, PollAttachedMediaPack.INDEX_DESCRIPTION);
                 contentDrawable.setMedia(messageObject, media.attached_media, messageObject, mediaWidth, attachPath, !messageIdChanged);
-                contentDrawable.kavenBlurred = KavenAbPolls.isVoteLocked(messageObject, cell.currentAccount);
+                // Kaven: a version's picture is blurred until tapped; its video says to watch it to the end (KAVEN.md).
+                final int kavenLock = KavenAbPolls.lockReason(messageObject, cell.currentAccount);
+                contentDrawable.kavenBlurred = kavenLock == KavenAbPolls.LOCK_PICTURE;
+                contentDrawable.setKavenVideoLocked(kavenLock == KavenAbPolls.LOCK_VIDEO);
                 if (contentDrawable.isHasMedia()) {
                     contentWidth = mediaWidth;
                     contentHeight = contentDrawable.getHeightForWidth(contentWidth);
@@ -1019,9 +1022,10 @@ class ChatMessagePoll {
                     cell.didClickedPollImage(cell, button.pollButtonDrawable.getImageReceiver(), button.answer, button.answer.media, event.getX(), event.getY(), button.answer.unshuffled_index);
                 } else if (cell.currentMessageObject.scheduled) {
                     Toast.makeText(cell.getContext(), getString(cell.currentMessageObject.isTodo() ? R.string.MessageScheduledTodo : R.string.MessageScheduledVote), Toast.LENGTH_LONG).show();
-                } else if (contentDrawable != null && contentDrawable.kavenBlurred && !cell.pollVoted && !cell.pollClosed) {
-                    // Kaven: no vote until the picture is revealed.
-                    Toast.makeText(cell.getContext(), getString(R.string.KavenPollRevealFirst), Toast.LENGTH_SHORT).show();
+                } else if (!cell.pollVoted && !cell.pollClosed && KavenAbPolls.isVoteLocked(cell.currentMessageObject, cell.currentAccount)) {
+                    // Kaven: no vote until the picture is revealed, or the video is played to the end.
+                    final boolean kavenVideo = KavenAbPolls.lockReason(cell.currentMessageObject, cell.currentAccount) == KavenAbPolls.LOCK_VIDEO;
+                    Toast.makeText(cell.getContext(), getString(kavenVideo ? R.string.KavenPollWatchFirst : R.string.KavenPollRevealFirst), Toast.LENGTH_SHORT).show();
                 } else {
                     PollButton button = cell.pollButtons.get(cell.pressedVoteButton);
                     TLRPC.PollAnswer answer = button.answer;

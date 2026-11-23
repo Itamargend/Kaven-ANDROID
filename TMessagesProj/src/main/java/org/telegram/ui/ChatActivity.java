@@ -42405,6 +42405,8 @@ public class ChatActivity extends BaseFragment implements
                         };
                         messages.add(msgObj);
                         indexes.add(PollAttachedMediaPack.INDEX_DESCRIPTION);
+                        // Kaven: the viewer plays a copy of the poll message; link it so the end of the clip counts (KAVEN.md).
+                        KavenAbPolls.trackVideo(msgObj, messageObject);
                     }
                 }
                 if (messageObject.expandedExplanation && messageMediaPoll.results != null && messageMediaPoll.results.solution_media != null) {
