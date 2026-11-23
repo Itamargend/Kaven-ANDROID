@@ -2,18 +2,26 @@ package org.telegram.messenger.kaven;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.text.TextUtils;
 
 import org.json.JSONObject;
+import org.telegram.SQLite.SQLiteCursor;
+import org.telegram.SQLite.SQLiteDatabase;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.WeakHashMap;
 
 /**
@@ -57,13 +65,104 @@ public final class KavenAbPolls {
         return null;
     }
 
-    /** True when the message is a version of a poll that this account is not assigned to see. */
+    /**
+     * True when the message is a version of a poll that this account is not assigned to see. A version that failed to
+     * send stays visible, so its sender can retry or delete it.
+     */
     public static boolean isHiddenVersion(MessageObject messageObject, int account) {
         KavenAbTag tag = tagOf(messageObject);
-        if (tag == null) {
+        if (tag == null || messageObject.isSendError()) {
             return false;
         }
         return tag.versionFor(UserConfig.getInstance(account).getClientUserId()) != tag.version;
+    }
+
+    /** True while deleteOtherVersions deletes; those deletions don't look for further versions. UI thread only. */
+    private static boolean deletingOtherVersions;
+
+    /**
+     * Deleting one version of a poll deletes every version: otherwise the others stay in the chat for the readers
+     * assigned to them. Called by MessagesController.deleteMessages with the messages it is about to delete. The other
+     * versions come from the local database (same chat, poll group and question, posted within five minutes of each
+     * other) and are deleted the same way, for everyone or only here.
+     */
+    public static void deleteOtherVersions(int account, long dialogId, ArrayList<Integer> messageIds, boolean forAll, int topicId) {
+        if (deletingOtherVersions || dialogId == 0 || messageIds == null || messageIds.isEmpty()) {
+            return;
+        }
+        final ArrayList<Integer> ids = new ArrayList<>(messageIds);
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        // Queued ahead of the deletion itself, so the messages being deleted are still in the database.
+        storage.getStorageQueue().postRunnable(() -> {
+            final ArrayList<Integer> others = new ArrayList<>();
+            SQLiteCursor cursor = null;
+            try {
+                final SQLiteDatabase database = storage.getDatabase();
+                final ArrayList<KavenAbTag> tags = new ArrayList<>();
+                final ArrayList<Integer> dates = new ArrayList<>();
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT data, date FROM messages_v2 WHERE uid = %d AND mid IN (%s)", dialogId, TextUtils.join(",", ids)));
+                while (cursor.next()) {
+                    final KavenAbTag tag = tagOf(cursor.byteBufferValue(0));
+                    if (tag != null) {
+                        tags.add(tag);
+                        dates.add(cursor.intValue(1));
+                    }
+                }
+                cursor.dispose();
+                cursor = null;
+                for (int a = 0; a < tags.size(); a++) {
+                    final KavenAbTag tag = tags.get(a);
+                    final int date = dates.get(a);
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid, data FROM messages_v2 WHERE uid = %d AND date >= %d AND date <= %d", dialogId, date - 300, date + 300));
+                    while (cursor.next()) {
+                        final int mid = cursor.intValue(0);
+                        if (ids.contains(mid) || others.contains(mid)) {
+                            continue;
+                        }
+                        final KavenAbTag other = tagOf(cursor.byteBufferValue(1));
+                        if (other != null && other.groupId.equals(tag.groupId) && other.questionIndex == tag.questionIndex) {
+                            others.add(mid);
+                        }
+                    }
+                    cursor.dispose();
+                    cursor = null;
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+            }
+            if (others.isEmpty()) {
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                FileLog.d("kaven: deleting the other versions " + others + " in " + dialogId);
+                deletingOtherVersions = true;
+                try {
+                    MessagesController.getInstance(account).deleteMessages(others, null, null, dialogId, topicId, forAll, 0);
+                } finally {
+                    deletingOtherVersions = false;
+                }
+            });
+        });
+    }
+
+    /** The tag of a stored message (a row's data column), or null. Releases the buffer. */
+    private static KavenAbTag tagOf(NativeByteBuffer data) {
+        if (data == null) {
+            return null;
+        }
+        try {
+            final TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+            return message != null ? tagOf(message.media) : null;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        } finally {
+            data.reuse();
+        }
     }
 
     /** Nothing stands between the reader and the vote. */

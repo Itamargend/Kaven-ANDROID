@@ -56,6 +56,7 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.messenger.browser.Browser;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.support.LongSparseLongArray;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
@@ -9351,6 +9352,10 @@ public class MessagesController extends BaseController implements NotificationCe
         final boolean welcomeMessages = mode == ChatActivity.MODE_WELCOME_MESSAGES;
         if ((messages == null || messages.isEmpty()) && taskId == 0) {
             return;
+        }
+        if (taskId == 0 && !cacheOnly && !scheduled && !quickReplies && !welcomeMessages && encryptedChat == null) {
+            // Kaven: deleting one version of a poll deletes every version (KAVEN.md).
+            KavenAbPolls.deleteOtherVersions(currentAccount, dialogId, messages, forAll, topicId);
         }
         ArrayList<Integer> toSend = null;
         long channelId;
