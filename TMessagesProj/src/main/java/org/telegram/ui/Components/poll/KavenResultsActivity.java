@@ -113,11 +113,13 @@ public class KavenResultsActivity extends BaseFragment {
 
         // Optional multi-question switcher
         questionBarScroll = new HorizontalScrollView(context);
+        questionBarScroll.setFillViewport(true);
         questionBarScroll.setHorizontalScrollBarEnabled(false);
         questionBarScroll.setVisibility(View.GONE);
         questionChipsRow = new LinearLayout(context);
         questionChipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        questionBarScroll.addView(questionChipsRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        questionChipsRow.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        questionBarScroll.addView(questionChipsRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         contentContainer.addView(questionBarScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
         // Segmented tab bar (Compare | Version A | Version B [| Neutral])
@@ -181,11 +183,12 @@ public class KavenResultsActivity extends BaseFragment {
         int cardBg = getThemedColor(Theme.key_windowBackgroundWhite);
         int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
 
-        for (int i = 0; i < report.questions.size(); i++) {
-            final int idx = i;
+        final int qCount = report.questions.size();
+        for (int k = 0; k < qCount; k++) {
+            final int idx = LocaleController.isRTL ? (qCount - 1 - k) : k;
             boolean active = idx == selectedQuestionIndex;
             TextView chip = new TextView(ctx);
-            chip.setText(LocaleController.formatString(R.string.KavenPollQuestionNum, report.questions.get(i).questionIndex + 1));
+            chip.setText(LocaleController.formatString(R.string.KavenPollQuestionNum, report.questions.get(idx).questionIndex + 1));
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             chip.setTypeface(AndroidUtilities.bold());
             chip.setPadding(dp(14), dp(7), dp(14), dp(7));
@@ -202,7 +205,8 @@ public class KavenResultsActivity extends BaseFragment {
                     rebuildBody();
                 }
             });
-            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0);
+            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                LocaleController.isRTL ? (k == 0 ? 0 : 8) : 0, 0, LocaleController.isRTL ? 0 : (k == qCount - 1 ? 0 : 8), 0);
             questionChipsRow.addView(chip, lp);
         }
     }
@@ -221,14 +225,14 @@ public class KavenResultsActivity extends BaseFragment {
         int accent = getThemedColor(Theme.key_featuredStickers_addButton);
         int muted = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
 
-        for (int i = 0; i < tabCount; i++) {
-            final int idx = i;
+        for (int k = 0; k < tabCount; k++) {
+            final int idx = LocaleController.isRTL ? (tabCount - 1 - k) : k;
             boolean active = idx == selectedTabIndex;
             String title;
-            if (i == 0) {
+            if (idx == 0) {
                 title = LocaleController.getString(R.string.KavenPollTabCompare);
             } else {
-                char v = qr.versions.get(i - 1).version;
+                char v = qr.versions.get(idx - 1).version;
                 title = versionDisplayName(v);
             }
             TextView tab = new TextView(ctx);
@@ -353,10 +357,13 @@ public class KavenResultsActivity extends BaseFragment {
         // Legend row
         LinearLayout legendRow = new LinearLayout(ctx);
         legendRow.setOrientation(LinearLayout.HORIZONTAL);
-        legendRow.setGravity(Gravity.CENTER_VERTICAL);
-        for (KavenAbResults.VersionStat vs : qr.versions) {
+        legendRow.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        final int vCount = qr.versions.size();
+        for (int k = 0; k < vCount; k++) {
+            KavenAbResults.VersionStat vs = qr.versions.get(LocaleController.isRTL ? (vCount - 1 - k) : k);
             legendRow.addView(makeLegendItem(ctx, vs.version, versionColor(vs.version), subColor),
-                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 14, 0));
+                LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                    LocaleController.isRTL ? (k == 0 ? 0 : 14) : 0, 0, LocaleController.isRTL ? 0 : (k == vCount - 1 ? 0 : 14), 0));
         }
         answersCard.addView(legendRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
@@ -436,12 +443,8 @@ public class KavenResultsActivity extends BaseFragment {
         // 2 stat tiles side by side
         LinearLayout kpiRow = new LinearLayout(ctx);
         kpiRow.setOrientation(LinearLayout.HORIZONTAL);
-        kpiRow.addView(makeKpiBox(ctx, LocaleController.getString(R.string.KavenPollResultsTotalVotes),
-            KavenAbResults.formatInt(vs.totalVotes), null, textColor, subColor),
-            new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
-
-        View spacer = new View(ctx);
-        kpiRow.addView(spacer, LayoutHelper.createLinear(10, 1));
+        LinearLayout firstTile = makeKpiBox(ctx, LocaleController.getString(R.string.KavenPollResultsTotalVotes),
+            KavenAbResults.formatInt(vs.totalVotes), null, textColor, subColor);
 
         String secondTitle;
         String secondVal;
@@ -460,8 +463,16 @@ public class KavenResultsActivity extends BaseFragment {
             secondVal = KavenAbResults.formatPct(100.0 * vs.totalVotes / totalAll);
             secondSub = null;
         }
-        kpiRow.addView(makeKpiBox(ctx, secondTitle, secondVal, secondSub, textColor, subColor),
-            new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        LinearLayout secondTile = makeKpiBox(ctx, secondTitle, secondVal, secondSub, textColor, subColor);
+        if (LocaleController.isRTL) {
+            kpiRow.addView(secondTile, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            kpiRow.addView(new View(ctx), LayoutHelper.createLinear(10, 1));
+            kpiRow.addView(firstTile, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        } else {
+            kpiRow.addView(firstTile, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            kpiRow.addView(new View(ctx), LayoutHelper.createLinear(10, 1));
+            kpiRow.addView(secondTile, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        }
         headerCard.addView(kpiRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         bodyContainer.addView(headerCard, cardLayoutParams());
 
@@ -479,9 +490,14 @@ public class KavenResultsActivity extends BaseFragment {
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = makeLabel(ctx, as.text, 14.5f, textColor, true);
-            top.addView(name, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
             TextView pct = makeLabel(ctx, KavenAbResults.formatPct(as.sharePct), 14.5f, vColor, true);
-            top.addView(pct, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            if (LocaleController.isRTL) {
+                top.addView(pct, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+                top.addView(name, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            } else {
+                top.addView(name, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+                top.addView(pct, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 8, 0, 0, 0));
+            }
             row.addView(top, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 5));
 
             row.addView(new ProgressBarView(ctx, (float) (as.sharePct / 100.0), vColor, subColor),
@@ -623,7 +639,7 @@ public class KavenResultsActivity extends BaseFragment {
         if (bold) {
             tv.setTypeface(AndroidUtilities.bold());
         }
-        tv.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        tv.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         return tv;
     }
 
@@ -638,9 +654,14 @@ public class KavenResultsActivity extends BaseFragment {
         bg.setColor(versionColor(version));
         bg.setCornerRadius(dp(6));
         tag.setBackground(bg);
-        row.addView(tag, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 2, 8, 0));
         TextView tv = makeLabel(ctx, text, 14.5f, textColor, true);
-        row.addView(tv, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        if (LocaleController.isRTL) {
+            row.addView(tv, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            row.addView(tag, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 8, 2, 0, 0));
+        } else {
+            row.addView(tag, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 2, 8, 0));
+            row.addView(tv, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        }
         return row;
     }
 
@@ -653,8 +674,14 @@ public class KavenResultsActivity extends BaseFragment {
         d.setShape(GradientDrawable.OVAL);
         d.setColor(color);
         dot.setBackground(d);
-        item.addView(dot, LayoutHelper.createLinear(9, 9, 0, 0, 6, 0));
-        item.addView(makeLabel(ctx, versionDisplayName(version), 12, textColor, true));
+        TextView lbl = makeLabel(ctx, versionDisplayName(version), 12, textColor, true);
+        if (LocaleController.isRTL) {
+            item.addView(lbl);
+            item.addView(dot, LayoutHelper.createLinear(9, 9, 6, 0, 0, 0));
+        } else {
+            item.addView(dot, LayoutHelper.createLinear(9, 9, 0, 0, 6, 0));
+            item.addView(lbl);
+        }
         return item;
     }
 
@@ -665,19 +692,29 @@ public class KavenResultsActivity extends BaseFragment {
 
         TextView letter = makeLabel(ctx, tag, 12, barColor, true);
         letter.setGravity(Gravity.CENTER);
-        row.addView(letter, LayoutHelper.createLinear(18, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
 
         ProgressBarView bar = new ProgressBarView(ctx, (float) (as.sharePct / 100.0), barColor, subColor);
-        row.addView(bar, new LinearLayout.LayoutParams(0, dp(9), 1f));
 
         String stat = String.format(Locale.US, "%.1f%%", as.sharePct);
         TextView pctTv = makeLabel(ctx, stat, 12.5f, textColor, true);
-        pctTv.setPadding(dp(8), 0, dp(4), 0);
-        row.addView(pctTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         String range = String.format(Locale.US, "(%.1f–%.1f)", as.lowPct, as.highPct);
         TextView rangeTv = makeLabel(ctx, range, 11, subColor, false);
-        row.addView(rangeTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+        if (LocaleController.isRTL) {
+            rangeTv.setPadding(0, 0, dp(4), 0);
+            pctTv.setPadding(0, 0, dp(8), 0);
+            row.addView(rangeTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            row.addView(pctTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            row.addView(bar, new LinearLayout.LayoutParams(0, dp(9), 1f));
+            row.addView(letter, LayoutHelper.createLinear(18, LayoutHelper.WRAP_CONTENT, 6, 0, 0, 0));
+        } else {
+            pctTv.setPadding(dp(8), 0, dp(4), 0);
+            row.addView(letter, LayoutHelper.createLinear(18, LayoutHelper.WRAP_CONTENT, 0, 0, 6, 0));
+            row.addView(bar, new LinearLayout.LayoutParams(0, dp(9), 1f));
+            row.addView(pctTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            row.addView(rangeTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        }
 
         return row;
     }
@@ -689,7 +726,6 @@ public class KavenResultsActivity extends BaseFragment {
 
         TextView left = makeLabel(ctx, LocaleController.formatString(R.string.KavenPollResultsVsNeutralRow, String.valueOf(version)),
             14, textColor, true);
-        row.addView(left, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
 
         String valueText;
         int valColor;
@@ -710,7 +746,15 @@ public class KavenResultsActivity extends BaseFragment {
             valColor = subColor;
         }
         TextView right = makeLabel(ctx, valueText, 13, valColor, gap.significant);
-        row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        if (LocaleController.isRTL) {
+            right.setGravity(Gravity.LEFT);
+            row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 12, 0));
+            row.addView(left, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+        } else {
+            right.setGravity(Gravity.RIGHT);
+            row.addView(left, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 12, 0, 0, 0));
+        }
         return row;
     }
 
@@ -725,15 +769,25 @@ public class KavenResultsActivity extends BaseFragment {
 
             LinearLayout leftCol = new LinearLayout(ctx);
             leftCol.setOrientation(LinearLayout.VERTICAL);
-            leftCol.addView(makeLabel(ctx, r.name, 14, textColor, false));
-            leftCol.addView(makeLabel(ctx, LocaleController.formatString(R.string.KavenPollResultsVotesCount, KavenAbResults.formatInt(r.totalVotes)), 11.5f, subColor, false));
-            row.addView(leftCol, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            leftCol.addView(makeLabel(ctx, localizedSegmentName(r.name), 14, textColor, false),
+                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            leftCol.addView(makeLabel(ctx, LocaleController.formatString(R.string.KavenPollResultsVotesCount, KavenAbResults.formatInt(r.totalVotes)), 11.5f, subColor, false),
+                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             String rightStr = hasNeutral && r.shareNPct >= 0
                 ? String.format(Locale.US, "A %.0f%% · B %.0f%% · N %.0f%%", r.shareAPct, r.shareBPct, r.shareNPct)
                 : String.format(Locale.US, "A %.0f%%  ·  B %.0f%%", r.shareAPct, r.shareBPct);
             TextView right = makeLabel(ctx, rightStr, 13, textColor, true);
-            row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            if (LocaleController.isRTL) {
+                right.setGravity(Gravity.LEFT);
+                row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 12, 0));
+                row.addView(leftCol, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+            } else {
+                right.setGravity(Gravity.RIGHT);
+                row.addView(leftCol, new LinearLayout.LayoutParams(0, LayoutHelper.WRAP_CONTENT, 1f));
+                row.addView(right, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 12, 0, 0, 0));
+            }
 
             container.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
@@ -748,12 +802,30 @@ public class KavenResultsActivity extends BaseFragment {
         bg.setCornerRadius(dp(10));
         box.setBackground(bg);
 
-        box.addView(makeLabel(ctx, label, 11.5f, subColor, false));
+        box.addView(makeLabel(ctx, label, 11.5f, subColor, false), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         box.addView(makeLabel(ctx, value, 20, textColor, true), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 0));
         if (!TextUtils.isEmpty(sub)) {
             box.addView(makeLabel(ctx, sub, 12, COLOR_B, true), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
         }
         return box;
+    }
+
+    private static String localizedSegmentName(String name) {
+        if (!LocaleController.isRTL) {
+            return name;
+        }
+        switch (name) {
+            case "United States": return "ארצות הברית";
+            case "Germany": return "גרמניה";
+            case "Israel": return "ישראל";
+            case "United Kingdom": return "בריטניה";
+            case "Brazil": return "ברזיל";
+            case "English": return "אנגלית";
+            case "Hebrew": return "עברית";
+            case "Russian": return "רוסית";
+            case "Spanish": return "ספרדית";
+            default: return name;
+        }
     }
 
     private String versionDisplayName(char version) {

@@ -190,7 +190,10 @@ public class KavenPollPreviewSheet extends BottomSheet {
                 }
             });
             versionTabs.add(tab);
-            versionTrack.addView(tab, LayoutHelper.createLinear(0, 34, 1f));
+        }
+        for (int k = 0; k < versionCount; k++) {
+            int idx = LocaleController.isRTL ? (versionCount - 1 - k) : k;
+            versionTrack.addView(versionTabs.get(idx), LayoutHelper.createLinear(0, 34, 1f));
         }
         content.addView(versionTrack, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 0, 0, 10));
 
@@ -199,7 +202,8 @@ public class KavenPollPreviewSheet extends BottomSheet {
             LinearLayout qRow = new LinearLayout(context);
             qRow.setOrientation(LinearLayout.HORIZONTAL);
             qRow.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-            for (int q = 0; q < data.questions.size(); q++) {
+            final int qCount = data.questions.size();
+            for (int q = 0; q < qCount; q++) {
                 final int qIdx = q;
                 TextView chip = new TextView(context);
                 chip.setText(formatString(R.string.KavenPollQuestionNum, q + 1));
@@ -214,7 +218,11 @@ public class KavenPollPreviewSheet extends BottomSheet {
                     }
                 });
                 questionChips.add(chip);
-                qRow.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+            }
+            for (int k = 0; k < qCount; k++) {
+                int idx = LocaleController.isRTL ? (qCount - 1 - k) : k;
+                qRow.addView(questionChips.get(idx), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                    LocaleController.isRTL ? (k == 0 ? 0 : 8) : 0, 0, LocaleController.isRTL ? 0 : (k == qCount - 1 ? 0 : 8), 0));
             }
             content.addView(qRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
         }

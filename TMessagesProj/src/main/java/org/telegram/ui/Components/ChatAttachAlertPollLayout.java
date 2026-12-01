@@ -4039,7 +4039,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     kavenSetTestMode(mode);
                 });
                 tabs[i] = tab;
-                track.addView(tab, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+            }
+            for (int k = 0; k < 3; k++) {
+                int idx = LocaleController.isRTL ? (2 - k) : k;
+                track.addView(tabs[idx], LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
             }
             setSelectedMode(kavenTestMode);
         }
