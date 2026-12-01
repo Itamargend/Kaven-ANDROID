@@ -1299,6 +1299,7 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_WELCOME_REVERT = 116;
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
+    public final static int OPTION_KAVEN_COMPARE = 119;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -35249,6 +35250,12 @@ public class ChatActivity extends BaseFragment implements
                 }
                 break;
             }
+            case OPTION_KAVEN_COMPARE: {
+                if (selectedObject != null) {
+                    presentFragment(new org.telegram.ui.Components.poll.KavenResultsActivity(selectedObject, currentChat != null ? currentChat.title : ""));
+                }
+                break;
+            }
             case OPTION_STOP_POLL_OR_QUIZ: {
                 MessageObject object = selectedObject;
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), themeDelegate);
@@ -42872,6 +42879,8 @@ public class ChatActivity extends BaseFragment implements
                 didPressAppUpdateButtonInternal();
             } else if (type == ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION) {
                 pollAddOptionModeComplete(cell);
+            } else if (type == ChatMessageCell.INSTANT_BUTTON_TYPE_KAVEN_COMPARE) {
+                presentFragment(new org.telegram.ui.Components.poll.KavenResultsActivity(messageObject, currentChat != null ? currentChat.title : ""));
             } else if (type == ChatMessageCell.INSTANT_BUTTON_TYPE_VIEW_VOTES_PUBLIC_LIST) {
                 PollVotesAlert.showForPoll(ChatActivity.this, messageObject);
             } else if (type == 0) {
@@ -46858,6 +46867,12 @@ public class ChatActivity extends BaseFragment implements
                                     icons.add(R.drawable.msg_download);
                                 }
                             }
+                        }
+
+                        if (selectedObject.type == MessageObject.TYPE_POLL && KavenAbPolls.canCompareResults(selectedObject, currentAccount)) {
+                            items.add(LocaleController.getString(R.string.KavenPollCompareVersions));
+                            options.add(OPTION_KAVEN_COMPARE);
+                            icons.add(R.drawable.msg_stats);
                         }
 
                         if (selectedObject.type == MessageObject.TYPE_POLL && !message.isPollClosed()) {

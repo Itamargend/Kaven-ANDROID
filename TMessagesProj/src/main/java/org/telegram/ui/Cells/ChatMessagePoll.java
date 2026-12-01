@@ -758,16 +758,19 @@ class ChatMessagePoll {
             cell.namesOffset -= dp(1);
         }
         cell.instantTextNewLine = false;
-        if (public_voters || multiple_choice) {
+        final boolean kavenCanCompare = KavenAbPolls.canCompareResults(messageObject, cell.currentAccount);
+        if (public_voters || multiple_choice || kavenCanCompare) {
             int instantTextWidth = 0;
-            for (int a = 0; a < 3; a++) {
+            for (int a = 0; a < 4; a++) {
                 String str;
                 if (a == 0) {
                     str = getString(R.string.PollViewResultsNoCaps);
                 } else if (a == 1) {
                     str = getString(R.string.PollSubmitVotesNoCaps);
-                } else {
+                } else if (a == 2) {
                     str = getString(R.string.NoVotes);
+                } else {
+                    str = getString(R.string.KavenPollCompareVersions);
                 }
                 instantTextWidth = Math.max(instantTextWidth, (int) Math.ceil(Theme.chat_instantViewPaint.measureText(str)));
             }
@@ -843,9 +846,14 @@ class ChatMessagePoll {
         final boolean isAnonymousPoll = !media.poll.public_voters;
 
 
+        final boolean kavenCanCompare = KavenAbPolls.canCompareResults(messageObject, cell.currentAccount);
+
         if (inInputNewOption) {
             instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION;
             instantViewText = getString(R.string.PollButtonSave);
+        } else if (kavenCanCompare && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
+            instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_KAVEN_COMPARE;
+            instantViewText = getString(R.string.KavenPollCompareVersions);
         } else {
             if (canViewHiddenResultsWithoutVote && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
                 if (isAnonymousPoll) {

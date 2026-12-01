@@ -160,6 +160,30 @@ public final class KavenAbPolls {
         return isWrongVersion(messageObject, account) || isWaitingPreviousQuestion(messageObject, account);
     }
 
+    /** True only for channel owners/admins (or poll creator) on a sent versioned poll. Readers never see results. */
+    public static boolean canCompareResults(MessageObject messageObject, int account) {
+        if (messageObject == null || messageObject.messageOwner == null || messageObject.isForwarded() || !messageObject.isSent()) {
+            return false;
+        }
+        if (tagOf(messageObject) == null) {
+            return false;
+        }
+        if (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
+            TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll;
+            if (poll != null && poll.creator) {
+                return true;
+            }
+        }
+        long dialogId = messageObject.getDialogId();
+        if (dialogId < 0) {
+            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+            if (chat != null && (chat.creator || (chat.admin_rights != null && chat.admin_rights.post_messages))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isAnswered(long dialogId, String groupId, int questionIndex, int account) {
         return preferences(account).contains(answeredKey(dialogId, groupId, questionIndex));
     }

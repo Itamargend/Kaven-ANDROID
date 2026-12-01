@@ -1024,6 +1024,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public static final int INSTANT_BUTTON_TYPE_VOTE_MULTISELECT = 83;
     public static final int INSTANT_BUTTON_TYPE_ADD_OPTION = 84;
     public static final int INSTANT_BUTTON_TYPE_AI_STYLE = 85;
+    public static final int INSTANT_BUTTON_TYPE_KAVEN_COMPARE = 86;
 
     static class InstantViewButton {
         int type;
@@ -2948,6 +2949,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         } else {
                             if (poll != null && poll.inInputNewOption) {
                                 delegate.didPressInstantButton(this, ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION);
+                            } else if (drawInstantViewType == INSTANT_BUTTON_TYPE_KAVEN_COMPARE) {
+                                delegate.didPressInstantButton(this, INSTANT_BUTTON_TYPE_KAVEN_COMPARE);
                             } else if (drawInstantViewType == INSTANT_BUTTON_TYPE_VIEW_VOTES_PUBLIC_LIST) {
                                 delegate.didPressInstantButton(this, INSTANT_BUTTON_TYPE_VIEW_VOTES_PUBLIC_LIST);
                             } else if (drawInstantViewType == INSTANT_BUTTON_TYPE_VOTE_MULTISELECT) {
@@ -12124,7 +12127,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 || drawInstantViewType == INSTANT_BUTTON_TYPE_VIEW_VOTES_AS_AUTHOR_LIST
                 || drawInstantViewType == INSTANT_BUTTON_TYPE_VIEW_VOTES_PUBLIC_LIST
                 || drawInstantViewType == INSTANT_BUTTON_TYPE_ADD_OPTION
-                || drawInstantViewType == INSTANT_BUTTON_TYPE_VOTE_MULTISELECT ? 13 : 34);
+                || drawInstantViewType == INSTANT_BUTTON_TYPE_VOTE_MULTISELECT
+                || drawInstantViewType == INSTANT_BUTTON_TYPE_KAVEN_COMPARE ? 13 : 34);
             totalHeight += dp(46);
             if (currentMessageObject.type == MessageObject.TYPE_CONTACT) {
                 totalHeight += dp(14);
