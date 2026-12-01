@@ -19,6 +19,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -29,6 +30,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.style.ImageSpan;
+import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -37,6 +39,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -74,6 +77,7 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Components.poll.PollAttachButton;
 import org.telegram.ui.Components.poll.PollAttachedMedia;
 import org.telegram.ui.Components.poll.WebPageLoader;
 import org.telegram.ui.Components.poll.attached.PollAttachedMediaFile;
@@ -183,13 +187,20 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     private final ToggleRow poll2vSubscribersOnlyRow = new ToggleRow();
     private final ToggleRow poll2vLimitByCountryRow = new ToggleRow();
-    // Kaven A/B polls (KAVEN.md): the Versions switch, and the questions for version B and the neutral version.
+    // Kaven A/B polls (KAVEN.md): the Versions switch, what changes (wording, picture or video), and each version.
+    private static final int KAVEN_MODE_WORDING = 0;
+    private static final int KAVEN_MODE_PICTURE = 1;
+    private static final int KAVEN_MODE_VIDEO = 2;
     private final ToggleRow kavenVersionsRow = new ToggleRow();
+    private int kavenTestMode = KAVEN_MODE_WORDING;
+    private int kavenModePickerRow = -1;
+    private int kavenVersionARow = -1;
     private int kavenVersionBRow = -1;
     private int kavenVersionNeutralRow = -1;
+    private int kavenVersionsInfoRow = -1;
+    private int kavenAnonymousInfoRow = -1;
     private CharSequence kavenVersionBQuestion;
-    private CharSequence kavenNeutralQuestion;
-    // Media indices for the pictures of version B and the neutral version; version A's is INDEX_DESCRIPTION.
+    // Media indices for the picture or video of version B and the neutral version; version A's is INDEX_DESCRIPTION.
     private static final int KAVEN_INDEX_VERSION_B = -20;
     private static final int KAVEN_INDEX_VERSION_NEUTRAL = -21;
     private final ToggleRow[] toggleRows = new ToggleRow[] {
@@ -453,6 +464,14 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 io.show();
             } else if (position == addAnswerRow) {
                 addNewField();
+            } else if (position == kavenVersionARow) {
+                kavenOpenMediaPicker(PollAttachedMediaPack.INDEX_DESCRIPTION);
+            } else if (position == kavenVersionBRow && kavenTestMode != KAVEN_MODE_WORDING) {
+                kavenOpenMediaPicker(KAVEN_INDEX_VERSION_B);
+            } else if (position == kavenVersionNeutralRow) {
+                kavenOpenMediaPicker(KAVEN_INDEX_VERSION_NEUTRAL);
+            } else if (position == kavenAnonymousInfoRow || position == kavenModePickerRow) {
+                return;
             } else if (view instanceof TextCheckCell || view instanceof PollCreateCheckCell) {
                 boolean checked = false;
                 boolean wasChecksBefore = quizPoll;
@@ -476,13 +495,51 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             updateRows();
                         } else if (position == kavenVersionsRow.row) {
                             listView.setItemAnimator(itemAnimator);
-                            kavenVersionsRow.setDivider(checked);
+                            final int oldKavenRow = kavenVersionsRow.row;
+                            final int oldLimitRow = poll2vLimitDurationRow;
                             if (checked) {
-                                kavenVersionsRow.addRows(2);
+                                final PollAttachedMedia qMedia = attachedMedia.get(PollAttachedMediaPack.INDEX_DESCRIPTION);
+                                if (kavenIsPicture(qMedia)) {
+                                    kavenTestMode = KAVEN_MODE_PICTURE;
+                                } else if (kavenIsVideo(qMedia)) {
+                                    kavenTestMode = KAVEN_MODE_VIDEO;
+                                } else {
+                                    kavenTestMode = KAVEN_MODE_WORDING;
+                                }
+                                final boolean limitWasOff = pollLimitDuration == 0 && pollLimitDeadline == 0;
+                                if (limitWasOff) {
+                                    pollLimitDuration = 86400;
+                                    pollLimitDeadline = 0;
+                                }
+                                hideResults = true;
+                                updateRows();
+                                if (oldLimitRow >= 0) {
+                                    if (limitWasOff) {
+                                        RecyclerView.ViewHolder limitHolder = listView.findViewHolderForAdapterPosition(oldLimitRow);
+                                        if (limitHolder != null && limitHolder.itemView instanceof PollCreateCheckCell) {
+                                            ((PollCreateCheckCell) limitHolder.itemView).setChecked(true);
+                                            ((PollCreateCheckCell) limitHolder.itemView).setDivider(true);
+                                        } else {
+                                            listAdapter.notifyItemChanged(oldLimitRow);
+                                        }
+                                        listAdapter.notifyItemRangeInserted(oldLimitRow + 1, 3);
+                                    } else {
+                                        RecyclerView.ViewHolder hideHolder = listView.findViewHolderForAdapterPosition(oldLimitRow + 2);
+                                        if (hideHolder != null && hideHolder.itemView instanceof TextCheckCell) {
+                                            ((TextCheckCell) hideHolder.itemView).setChecked(true);
+                                        } else {
+                                            listAdapter.notifyItemChanged(oldLimitRow + 2);
+                                        }
+                                    }
+                                }
+                                kavenVersionsRow.setDivider(true);
+                                listAdapter.notifyItemRangeInserted(oldKavenRow + 1, kavenExpandedRowCount(kavenTestMode));
                             } else {
-                                kavenVersionsRow.removeRows(2);
+                                final int oldExtra = kavenExpandedRowCount(kavenTestMode);
+                                updateRows();
+                                kavenVersionsRow.setDivider(false);
+                                listAdapter.notifyItemRangeRemoved(oldKavenRow + 1, oldExtra);
                             }
-                            updateRows();
                         }
                         done = true;
                         break;
@@ -861,12 +918,34 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             return;
         }
 
-        // Kaven: in a poll with versions only the questions carry pictures; an answer with media drops its option bytes.
+        // Kaven: in a poll with versions only the questions carry pictures/videos; an answer with media drops its option bytes.
         if (kavenVersionsOn()) {
             for (int i = 0; i < attachedMedia.medias.size(); i++) {
                 final int key = attachedMedia.medias.keyAt(i);
                 if (key != PollAttachedMediaPack.INDEX_DESCRIPTION && key != KAVEN_INDEX_VERSION_B && key != KAVEN_INDEX_VERSION_NEUTRAL) {
                     Toast.makeText(getContext(), getString(R.string.KavenPollVersionsNoMedia), Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+            if (kavenTestMode == KAVEN_MODE_WORDING) {
+                if (attachedMedia.get(PollAttachedMediaPack.INDEX_DESCRIPTION) != null) {
+                    Toast.makeText(getContext(), getString(R.string.KavenPollWordingNoMedia), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (TextUtils.isEmpty(getFixedString(kavenVersionBQuestion))) {
+                    Toast.makeText(getContext(), getString(R.string.KavenPollVersionBWordingNeeded), Toast.LENGTH_LONG).show();
+                    return;
+                }
+            } else if (kavenTestMode == KAVEN_MODE_PICTURE) {
+                if (kavenMediaForCurrentMode(PollAttachedMediaPack.INDEX_DESCRIPTION) == null
+                        || kavenMediaForCurrentMode(KAVEN_INDEX_VERSION_B) == null) {
+                    Toast.makeText(getContext(), getString(R.string.KavenPollPicturesNeeded), Toast.LENGTH_LONG).show();
+                    return;
+                }
+            } else if (kavenTestMode == KAVEN_MODE_VIDEO) {
+                if (kavenMediaForCurrentMode(PollAttachedMediaPack.INDEX_DESCRIPTION) == null
+                        || kavenMediaForCurrentMode(KAVEN_INDEX_VERSION_B) == null) {
+                    Toast.makeText(getContext(), getString(R.string.KavenPollVideosNeeded), Toast.LENGTH_LONG).show();
                     return;
                 }
             }
@@ -930,7 +1009,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         poll.poll.question.entities = questionEntities;
 
         final String kavenGroupId = kavenVersionsOn() ? KavenAbTag.newGroupId() : null;
-        final int kavenVersionCount = TextUtils.isEmpty(getFixedString(kavenNeutralQuestion)) && attachedMedia.get(KAVEN_INDEX_VERSION_NEUTRAL) == null ? 2 : 3;
+        final PollAttachedMedia kavenMediaA = kavenGroupId != null ? kavenMediaForCurrentMode(PollAttachedMediaPack.INDEX_DESCRIPTION) : null;
+        final PollAttachedMedia kavenMediaB = kavenGroupId != null ? kavenMediaForCurrentMode(KAVEN_INDEX_VERSION_B) : null;
+        final PollAttachedMedia kavenMediaN = kavenGroupId != null ? kavenMediaForCurrentMode(KAVEN_INDEX_VERSION_NEUTRAL) : null;
+        final int kavenVersionCount = (kavenTestMode != KAVEN_MODE_WORDING && kavenMediaN != null) ? 3 : 2;
         ArrayList<Integer> correctAnswers = new ArrayList<>(maxAnswersCount);
         for (int a = 0; a < answers.length; a++) {
             if (TextUtils.isEmpty(getFixedString(answers[a]))) {
@@ -980,20 +1062,21 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             }
         }
         // Kaven: with Versions on, each version posts as its own poll with tagged answers (KAVEN.md, decision 7).
-        // A version whose question is left empty (only its picture differs) reuses version A's question. Each version
-        // gets its own media pack, holding its picture as the question's media: one pack can't serve several uploads.
+        // Only one thing changes per poll (wording, picture or video). Each version gets its own media pack, holding
+        // its picture or video as the question's media: one pack can't serve several uploads.
         final ArrayList<TLRPC.TL_messageMediaPoll> polls = new ArrayList<>();
         final ArrayList<PollAttachedMediaPack> packs = new ArrayList<>();
         polls.add(poll);
         if (kavenGroupId == null) {
             packs.add(attachedMedia);
         } else {
-            packs.add(kavenPackWith(attachedMedia.get(PollAttachedMediaPack.INDEX_DESCRIPTION)));
-            polls.add(kavenCopyForVersion(poll, kavenQuestionOrA(kavenVersionBQuestion), kavenGroupId, KavenAbTag.VERSION_B, kavenVersionCount));
-            packs.add(kavenPackWith(attachedMedia.get(KAVEN_INDEX_VERSION_B)));
+            packs.add(kavenPackWith(kavenMediaA));
+            final CharSequence versionBQuestion = kavenTestMode == KAVEN_MODE_WORDING ? kavenVersionBQuestion : questionString;
+            polls.add(kavenCopyForVersion(poll, versionBQuestion, kavenGroupId, KavenAbTag.VERSION_B, kavenVersionCount));
+            packs.add(kavenPackWith(kavenMediaB));
             if (kavenVersionCount == 3) {
-                polls.add(kavenCopyForVersion(poll, kavenQuestionOrA(kavenNeutralQuestion), kavenGroupId, KavenAbTag.VERSION_NEUTRAL, kavenVersionCount));
-                packs.add(kavenPackWith(attachedMedia.get(KAVEN_INDEX_VERSION_NEUTRAL)));
+                polls.add(kavenCopyForVersion(poll, questionString, kavenGroupId, KavenAbTag.VERSION_NEUTRAL, kavenVersionCount));
+                packs.add(kavenPackWith(kavenMediaN));
             }
         }
         ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
@@ -1027,8 +1110,58 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         return kavenVersionsRow.row >= 0 && kavenVersionsRow.checked;
     }
 
-    private CharSequence kavenQuestionOrA(CharSequence question) {
-        return TextUtils.isEmpty(getFixedString(question)) ? questionString : question;
+    private static int kavenExpandedRowCount(int mode) {
+        // mode picker + (1 wording row OR 3 media rows) + footer + anonymous voting note
+        return mode == KAVEN_MODE_WORDING ? 4 : 6;
+    }
+
+    private static boolean kavenIsPicture(PollAttachedMedia media) {
+        return media instanceof PollAttachedMediaGallery && !((PollAttachedMediaGallery) media).sendingMediaInfo.isVideo;
+    }
+
+    private static boolean kavenIsVideo(PollAttachedMedia media) {
+        return media instanceof PollAttachedMediaGallery && ((PollAttachedMediaGallery) media).sendingMediaInfo.isVideo;
+    }
+
+    /** Returns the slot's media only when it matches the active Picture or Video mode. */
+    private PollAttachedMedia kavenMediaForCurrentMode(int index) {
+        final PollAttachedMedia media = attachedMedia.get(index);
+        if (kavenTestMode == KAVEN_MODE_PICTURE) {
+            return kavenIsPicture(media) ? media : null;
+        } else if (kavenTestMode == KAVEN_MODE_VIDEO) {
+            return kavenIsVideo(media) ? media : null;
+        }
+        return null;
+    }
+
+    private void kavenOpenMediaPicker(int index) {
+        if (kavenMediaForCurrentMode(index) != null) {
+            openEditOrReplaceMenu(index);
+        } else {
+            openAttachMenuForOptions(index);
+        }
+    }
+
+    private void kavenSetTestMode(int newMode) {
+        if (newMode == kavenTestMode || !kavenVersionsOn()) {
+            return;
+        }
+        final int oldCount = kavenTestMode == KAVEN_MODE_WORDING ? 1 : 3;
+        final int newCount = newMode == KAVEN_MODE_WORDING ? 1 : 3;
+        final int start = kavenModePickerRow + 1;
+        kavenTestMode = newMode;
+        updateRows();
+        listView.setItemAnimator(itemAnimator);
+        if (oldCount == newCount) {
+            listAdapter.notifyItemRangeChanged(start, newCount);
+        } else {
+            listAdapter.notifyItemRangeRemoved(start, oldCount);
+            listAdapter.notifyItemRangeInserted(start, newCount);
+        }
+        if (kavenVersionsInfoRow >= 0) {
+            listAdapter.notifyItemChanged(kavenVersionsInfoRow);
+        }
+        checkDoneButton();
     }
 
     private static PollAttachedMediaPack kavenPackWith(PollAttachedMedia questionMedia) {
@@ -1284,11 +1417,15 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         }
         parentAlert.setAllowNestedScroll(allowNesterScroll);
         if (kavenVersionsOn()) {
-            // Version B needs its own wording or its own picture.
-            final boolean hasVersionB = !TextUtils.isEmpty(getFixedString(kavenVersionBQuestion)) || attachedMedia.get(KAVEN_INDEX_VERSION_B) != null;
-            if (!hasVersionB || kavenVersionBQuestion != null && kavenVersionBQuestion.length() > MAX_QUESTION_LENGTH
-                    || kavenNeutralQuestion != null && kavenNeutralQuestion.length() > MAX_QUESTION_LENGTH) {
-                enabled = false;
+            if (kavenTestMode == KAVEN_MODE_WORDING) {
+                if (TextUtils.isEmpty(getFixedString(kavenVersionBQuestion)) || kavenVersionBQuestion.length() > MAX_QUESTION_LENGTH) {
+                    enabled = false;
+                }
+            } else {
+                if (kavenMediaForCurrentMode(PollAttachedMediaPack.INDEX_DESCRIPTION) == null
+                        || kavenMediaForCurrentMode(KAVEN_INDEX_VERSION_B) == null) {
+                    enabled = false;
+                }
             }
         }
         doneItemEnabled = enabled;
@@ -1323,8 +1460,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         poll2vLimitByCountryRow.row = -1;
         poll2vLimitByCountryListRow = -1;
         kavenVersionsRow.row = -1;
+        kavenModePickerRow = -1;
+        kavenVersionARow = -1;
         kavenVersionBRow = -1;
         kavenVersionNeutralRow = -1;
+        kavenVersionsInfoRow = -1;
+        kavenAnonymousInfoRow = -1;
         allowAddingRow = -1;
         allowMarkingRow = -1;
         addAnswerRow = -1;
@@ -1362,8 +1503,16 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             if (isChannel) {
                 kavenVersionsRow.row = rowCount++;
                 if (kavenVersionsRow.checked) {
-                    kavenVersionBRow = rowCount++;
-                    kavenVersionNeutralRow = rowCount++;
+                    kavenModePickerRow = rowCount++;
+                    if (kavenTestMode == KAVEN_MODE_WORDING) {
+                        kavenVersionBRow = rowCount++;
+                    } else {
+                        kavenVersionARow = rowCount++;
+                        kavenVersionBRow = rowCount++;
+                        kavenVersionNeutralRow = rowCount++;
+                    }
+                    kavenVersionsInfoRow = rowCount++;
+                    kavenAnonymousInfoRow = rowCount++;
                 }
             }
             if (!isChannel) {
@@ -1463,6 +1612,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         boolean allowDiscard = TextUtils.isEmpty(getFixedString(questionString))
             && TextUtils.isEmpty(getFixedString(descriptionString))
             && TextUtils.isEmpty(getFixedString(solutionString))
+            && TextUtils.isEmpty(getFixedString(kavenVersionBQuestion))
             && attachedMedia.medias.size() == 0;
 
         if (allowDiscard) {
@@ -2083,6 +2233,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         private static final int VIEW_TYPE_INPUT_DESCRIPTION = 11;
         private static final int VIEW_TYPE_CHECK_V2 = 10;
         private static final int VIEW_TYPE_KAVEN_VERSION_INPUT = 20;
+        private static final int VIEW_TYPE_KAVEN_MODE_PICKER = 21;
+        private static final int VIEW_TYPE_KAVEN_MEDIA_ROW = 22;
+        private static final int VIEW_TYPE_KAVEN_ANON_INFO = 23;
 
         private final Context mContext;
 
@@ -2132,12 +2285,20 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     } else if (position == settingsSectionRow) {
                         cell.setFixedSize(12);
                         cell.setText(null);
+                    } else if (position == kavenVersionsInfoRow) {
+                        if (kavenTestMode == KAVEN_MODE_PICTURE) {
+                            cell.setText(getString(R.string.KavenPollVersionsFooterPicture));
+                        } else if (kavenTestMode == KAVEN_MODE_VIDEO) {
+                            cell.setText(getString(R.string.KavenPollVersionsFooterVideo));
+                        } else {
+                            cell.setText(getString(R.string.KavenPollVersionsFooterWording));
+                        }
+                    } else if (position == poll2vLimitDurationHideResultsRowInfo) {
+                        cell.setText(getString(R.string.PollV2HideResultsInfo));
                     } else if (maxAnswersCount - answersCount <= 0) {
                         cell.setText(getString(todo ? R.string.TodoAddTaskInfoMax : R.string.AddAnOptionInfoMax));
                     } else if (todo) {
                         cell.setText(LocaleController.formatPluralStringComma("TodoNewTaskInfo", maxAnswersCount - answersCount));
-                    } else if (position == poll2vLimitDurationHideResultsRowInfo) {
-                        cell.setText(getString(R.string.PollV2HideResultsInfo));
                     } else {
                         cell.setText(LocaleController.formatString(R.string.AddAnOptionInfo, LocaleController.formatPluralString("Option", maxAnswersCount - answersCount)));
                     }
@@ -2259,6 +2420,53 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     }
                     break;
                 }
+                case VIEW_TYPE_KAVEN_MODE_PICKER: {
+                    KavenModePickerCell cell = (KavenModePickerCell) holder.itemView;
+                    cell.setSelectedMode(kavenTestMode);
+                    break;
+                }
+                case VIEW_TYPE_KAVEN_MEDIA_ROW: {
+                    KavenMediaRowCell cell = (KavenMediaRowCell) holder.itemView;
+                    final boolean isVideo = kavenTestMode == KAVEN_MODE_VIDEO;
+                    final int mediaIndex;
+                    final String title;
+                    final boolean optional;
+                    if (position == kavenVersionARow) {
+                        mediaIndex = PollAttachedMediaPack.INDEX_DESCRIPTION;
+                        title = getString(isVideo ? R.string.KavenPollVersionAVideo : R.string.KavenPollVersionAPicture);
+                        optional = false;
+                    } else if (position == kavenVersionBRow) {
+                        mediaIndex = KAVEN_INDEX_VERSION_B;
+                        title = getString(isVideo ? R.string.KavenPollVersionBVideo : R.string.KavenPollVersionBPicture);
+                        optional = false;
+                    } else {
+                        mediaIndex = KAVEN_INDEX_VERSION_NEUTRAL;
+                        title = getString(isVideo ? R.string.KavenPollNeutralVideo : R.string.KavenPollNeutralPicture);
+                        optional = true;
+                    }
+                    final PollAttachedMedia media = kavenMediaForCurrentMode(mediaIndex);
+                    final String subtitle;
+                    if (media != null) {
+                        subtitle = getString(isVideo ? R.string.KavenPollVideoSelected : R.string.KavenPollPictureSelected);
+                    } else if (optional) {
+                        subtitle = getString(isVideo ? R.string.KavenPollPickVideoOptional : R.string.KavenPollPickPictureOptional);
+                    } else {
+                        subtitle = getString(isVideo ? R.string.KavenPollPickVideo : R.string.KavenPollPickPicture);
+                    }
+                    cell.setData(title, subtitle, media, position != kavenVersionNeutralRow);
+                    break;
+                }
+                case VIEW_TYPE_KAVEN_ANON_INFO: {
+                    PollCreateCheckCell cell = (PollCreateCheckCell) holder.itemView;
+                    cell.setTextAndValueAndIconAndCheck(
+                        getString(R.string.KavenPollAnonymousTitle),
+                        getString(R.string.KavenPollAnonymousInfo),
+                        IconBackgroundColors.BLUE, R.drawable.filled_poll_view_24,
+                        false);
+                    cell.getCheckBox().setVisibility(View.GONE);
+                    cell.setDivider(false);
+                    break;
+                }
             }
         }
 
@@ -2297,13 +2505,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 }
                 setTextLeft(holder.itemView, position);
             } else if (viewType == VIEW_TYPE_KAVEN_VERSION_INPUT) {
-                final boolean neutral = holder.getAdapterPosition() == kavenVersionNeutralRow;
-                final CharSequence text = neutral ? kavenNeutralQuestion : kavenVersionBQuestion;
                 PollEditTextCell textCell = (PollEditTextCell) holder.itemView;
                 textCell.setTag(1);
-                textCell.setTextAndHint(text != null ? text : "", getString(neutral ? R.string.KavenPollNeutralHint : R.string.KavenPollVersionBHint), !neutral);
+                textCell.setTextAndHint(kavenVersionBQuestion != null ? kavenVersionBQuestion : "", getString(R.string.KavenPollVersionBWordingHint), false);
                 textCell.setTag(null);
-                textCell.attachView.setAttachedMedia(attachedMedia.get(neutral ? KAVEN_INDEX_VERSION_NEUTRAL : KAVEN_INDEX_VERSION_B), false);
             } else if (viewType == 7) {
                 PollEditTextCell textCell = (PollEditTextCell) holder.itemView;
                 textCell.setTag(1);
@@ -2345,7 +2550,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 || position == poll2vAllowRevotingRow || position == poll2vShuffleRow
                 || position == poll2vLimitDurationTimeRow || position == poll2vLimitDurationHideResultsRow
                 || position == poll2vLimitByCountryRow.row || position == poll2vSubscribersOnlyRow.row
-                || position == poll2vLimitByCountryListRow || position == kavenVersionsRow.row;
+                || position == poll2vLimitByCountryListRow || position == kavenVersionsRow.row
+                || position == kavenVersionARow || (position == kavenVersionBRow && kavenTestMode != KAVEN_MODE_WORDING)
+                || position == kavenVersionNeutralRow;
         }
 
         @Override
@@ -2487,15 +2694,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             parentAlert.makeFocusable(editText, true);
                         }
                     };
-                    cell.setTextRight(98);
-                    cell.addAttachView().setOnClickListener(v -> {
-                        final int position = listView.getChildAdapterPosition(cell);
-                        if (position == kavenVersionBRow) {
-                            openAttachOrReplaceMenuForOptions(KAVEN_INDEX_VERSION_B);
-                        } else if (position == kavenVersionNeutralRow) {
-                            openAttachOrReplaceMenuForOptions(KAVEN_INDEX_VERSION_NEUTRAL);
-                        }
-                    });
                     cell.createErrorTextView();
                     cell.setIconsColor(Theme.key_pollCreateIcons);
                     cell.addTextWatcher(new TextWatcher() {
@@ -2514,15 +2712,26 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             if (cell.getTag() != null) {
                                 return;
                             }
-                            final int position = listView.getChildAdapterPosition(cell);
-                            if (position == kavenVersionBRow) {
+                            if (listView.getChildAdapterPosition(cell) == kavenVersionBRow) {
                                 kavenVersionBQuestion = s;
-                            } else if (position == kavenVersionNeutralRow) {
-                                kavenNeutralQuestion = s;
                             }
                             checkDoneButton();
                         }
                     });
+                    view = cell;
+                    break;
+                }
+                case VIEW_TYPE_KAVEN_MODE_PICKER: {
+                    view = new KavenModePickerCell(mContext);
+                    break;
+                }
+                case VIEW_TYPE_KAVEN_MEDIA_ROW: {
+                    view = new KavenMediaRowCell(mContext);
+                    break;
+                }
+                case VIEW_TYPE_KAVEN_ANON_INFO: {
+                    PollCreateCheckCell cell = new PollCreateCheckCell(mContext, resourcesProvider);
+                    cell.getCheckBox().setVisibility(View.GONE);
                     view = cell;
                     break;
                 }
@@ -2856,13 +3065,19 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     position == poll2vSubscribersOnlyRow.row || position == poll2vLimitByCountryRow.row ||
                     position == kavenVersionsRow.row) {
                 return VIEW_TYPE_CHECK_V2;
-            } else if (position == kavenVersionBRow || position == kavenVersionNeutralRow) {
+            } else if (position == kavenModePickerRow) {
+                return VIEW_TYPE_KAVEN_MODE_PICKER;
+            } else if (position == kavenVersionARow || position == kavenVersionNeutralRow || (position == kavenVersionBRow && kavenTestMode != KAVEN_MODE_WORDING)) {
+                return VIEW_TYPE_KAVEN_MEDIA_ROW;
+            } else if (position == kavenVersionBRow) {
                 return VIEW_TYPE_KAVEN_VERSION_INPUT;
+            } else if (position == kavenAnonymousInfoRow) {
+                return VIEW_TYPE_KAVEN_ANON_INFO;
             } else if (position == questionHeaderRow || position == answerHeaderRow || position == settingsHeaderRow || position == solutionRowHeader) {
                 return VIEW_TYPE_HEADER;
             } else if (position == questionSectionRow) {
                 return 1;
-            } else if (position == answerSectionRow || position == settingsSectionRow || position == solutionInfoRow || position == poll2vLimitDurationHideResultsRowInfo) {
+            } else if (position == answerSectionRow || position == settingsSectionRow || position == solutionInfoRow || position == poll2vLimitDurationHideResultsRowInfo || position == kavenVersionsInfoRow) {
                 return 2;
             } else if (position == addAnswerRow || position == poll2vLimitDurationTimeRow || position == poll2vLimitByCountryListRow) {
                 return 3;
@@ -3232,7 +3447,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private void openAttachMenuForOptions(int index) {
         currentAttachAlertIndex = index;
 
-        currentAttachAlert = openPollAttachMenu(parentAlert.baseFragment, getStartLayoutForMedia(attachedMedia.get(index)), getAllowedLayoutsForIndex(index), media -> {
+        final int allowedLayouts = (index == PollAttachedMediaPack.INDEX_DESCRIPTION && kavenVersionsOn() && kavenTestMode != KAVEN_MODE_WORDING)
+            ? (1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO)
+            : getAllowedLayoutsForIndex(index);
+        currentAttachAlert = openPollAttachMenu(parentAlert.baseFragment, getStartLayoutForMedia(attachedMedia.get(index)), allowedLayouts, media -> {
             setAttachedMedia(index, media);
         }, () -> {
             currentAttachAlertIndex = PollAttachedMediaPack.INDEX_NONE;
@@ -3334,6 +3552,17 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     }
 
     private void setAttachedMedia(int index, PollAttachedMedia media) {
+        if (media != null && kavenVersionsOn()
+                && (index == PollAttachedMediaPack.INDEX_DESCRIPTION || index == KAVEN_INDEX_VERSION_B || index == KAVEN_INDEX_VERSION_NEUTRAL)) {
+            if (kavenTestMode == KAVEN_MODE_PICTURE && !kavenIsPicture(media)) {
+                Toast.makeText(getContext(), getString(R.string.KavenPollPickPictureError), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (kavenTestMode == KAVEN_MODE_VIDEO && !kavenIsVideo(media)) {
+                Toast.makeText(getContext(), getString(R.string.KavenPollPickVideoError), Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
         if (media != null) {
             attachedMedia.set(index, media);
         } else {
@@ -3349,6 +3578,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             } else {
                 listAdapter.notifyItemChanged(position);
             }
+        }
+        if (index == PollAttachedMediaPack.INDEX_DESCRIPTION && kavenVersionARow >= 0) {
+            listAdapter.notifyItemChanged(kavenVersionARow);
         }
 
         if (media instanceof PollAttachedMediaLink) {
@@ -3391,6 +3623,133 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
         public void removeRows(int count) {
             listAdapter.notifyItemRangeRemoved(row + 1, count);
+        }
+    }
+
+    /** Kaven A/B polls: 3-way selector (Wording / Picture / Video) under the Versions switch. */
+    private class KavenModePickerCell extends FrameLayout {
+        private final LinearLayout track;
+        private final TextView[] tabs = new TextView[3];
+        private int selectedMode = -1;
+
+        public KavenModePickerCell(Context context) {
+            super(context);
+            setPadding(dp(16), dp(10), dp(16), dp(10));
+
+            track = new LinearLayout(context);
+            track.setOrientation(LinearLayout.HORIZONTAL);
+            track.setPadding(dp(3), dp(3), dp(3), dp(3));
+            addView(track, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38));
+
+            final int[] titles = new int[] {
+                R.string.KavenPollModeWording,
+                R.string.KavenPollModePicture,
+                R.string.KavenPollModeVideo
+            };
+            for (int i = 0; i < 3; i++) {
+                final int mode = i;
+                TextView tab = new TextView(context);
+                tab.setText(getString(titles[i]));
+                tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                tab.setGravity(Gravity.CENTER);
+                tab.setSingleLine(true);
+                tab.setEllipsize(TextUtils.TruncateAt.END);
+                tab.setOnClickListener(v -> {
+                    setSelectedMode(mode);
+                    kavenSetTestMode(mode);
+                });
+                tabs[i] = tab;
+                track.addView(tab, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+            }
+            setSelectedMode(kavenTestMode);
+        }
+
+        public void setSelectedMode(int mode) {
+            selectedMode = mode;
+            track.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f)));
+            final int activeBg = getThemedColor(Theme.key_featuredStickers_addButton);
+            final int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
+            final int inactiveText = getThemedColor(Theme.key_windowBackgroundWhiteGrayText2);
+            for (int i = 0; i < tabs.length; i++) {
+                final boolean selected = i == selectedMode;
+                tabs[i].setBackground(selected ? Theme.createRoundRectDrawable(dp(8), activeBg) : null);
+                tabs[i].setTextColor(selected ? activeText : inactiveText);
+                tabs[i].setTypeface(selected ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            }
+        }
+
+        @Override
+        protected void dispatchDraw(@NonNull Canvas canvas) {
+            super.dispatchDraw(canvas);
+            Paint dividerPaint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
+            if (dividerPaint == null) {
+                dividerPaint = Theme.dividerPaint;
+            }
+            if (dividerPaint != null) {
+                canvas.drawLine(LocaleController.isRTL ? 0 : dp(19), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(19) : 0), getMeasuredHeight() - 1, dividerPaint);
+            }
+        }
+    }
+
+    /** Kaven A/B polls: media picker row for Version A, Version B, or Neutral in Picture/Video mode. */
+    private class KavenMediaRowCell extends FrameLayout {
+        private final TextView titleView;
+        private final TextView subtitleView;
+        private final PollAttachButton attachButton;
+        private boolean divider;
+
+        public KavenMediaRowCell(Context context) {
+            super(context);
+            setMinimumHeight(dp(60));
+
+            titleView = new TextView(context);
+            ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            titleView.setSingleLine(true);
+            titleView.setEllipsize(TextUtils.TruncateAt.END);
+            titleView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP,
+                LocaleController.isRTL ? 74 : 19, 10, LocaleController.isRTL ? 19 : 74, 0));
+
+            subtitleView = new TextView(context);
+            ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtitleView.setSingleLine(true);
+            subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+            subtitleView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP,
+                LocaleController.isRTL ? 74 : 19, 34, LocaleController.isRTL ? 19 : 74, 10));
+
+            attachButton = new PollAttachButton(context, resourcesProvider, 38);
+            attachButton.setClickable(false);
+            attachButton.setFocusable(false);
+            addView(attachButton, LayoutHelper.createFrame(48, 48,
+                (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL,
+                10, 0, 10, 0));
+        }
+
+        public void setData(CharSequence title, CharSequence subtitle, PollAttachedMedia media, boolean needDivider) {
+            titleView.setText(title);
+            subtitleView.setText(subtitle);
+            attachButton.setAttachedMedia(media, false);
+            divider = needDivider;
+            invalidate();
+        }
+
+        @Override
+        protected void dispatchDraw(@NonNull Canvas canvas) {
+            super.dispatchDraw(canvas);
+            if (divider) {
+                Paint dividerPaint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
+                if (dividerPaint == null) {
+                    dividerPaint = Theme.dividerPaint;
+                }
+                if (dividerPaint != null) {
+                    canvas.drawLine(LocaleController.isRTL ? 0 : dp(19), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? dp(19) : 0), getMeasuredHeight() - 1, dividerPaint);
+                }
+            }
         }
     }
 
