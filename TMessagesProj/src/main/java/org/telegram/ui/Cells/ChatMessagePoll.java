@@ -181,9 +181,17 @@ class ChatMessagePoll {
             } else {
                 subtitle = getString(R.string.AnonymousPoll);
             }
-            // Kaven: readers are told the poll has versions (KAVEN.md).
-            if (KavenAbPolls.tagOf(messageObject) != null) {
-                subtitle = cell.pollClosed ? getString(R.string.FinalResults) + " · " + getString(R.string.KavenPollWithVersions) : getString(R.string.KavenPollWithVersions);
+            // Kaven: readers are told the poll has versions (KAVEN.md), plus question index when multi-question.
+            final org.telegram.messenger.kaven.KavenAbTag kavenTag = KavenAbPolls.tagOf(messageObject);
+            if (kavenTag != null) {
+                String kavenLabel = getString(R.string.KavenPollWithVersions);
+                final int qCount = KavenAbPolls.questionCount(messageObject, cell.currentAccount);
+                if (qCount > 1) {
+                    kavenLabel = kavenLabel + " · " + LocaleController.formatString(R.string.KavenPollQuestionOf, kavenTag.questionIndex + 1, qCount);
+                } else if (kavenTag.questionIndex > 0) {
+                    kavenLabel = kavenLabel + " · " + LocaleController.formatString(R.string.KavenPollQuestionNum, kavenTag.questionIndex + 1);
+                }
+                subtitle = cell.pollClosed ? getString(R.string.FinalResults) + " · " + kavenLabel : kavenLabel;
             }
             cell.lastPoll = media.poll;
             cell.lastPollResults = media.results.results;

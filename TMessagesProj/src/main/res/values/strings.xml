@@ -11719,4 +11719,15 @@
     <string name="KavenPollWordingNoMedia">In a wording test, remove the question\'s picture or video, or switch to Picture or Video.</string>
     <string name="KavenPollAnonymousTitle">Anonymous voting</string>
     <string name="KavenPollAnonymousInfo">Channel polls don\'t show voters.</string>
+    <string name="KavenPollAddQuestion">Add question</string>
+    <string name="KavenPollExtraQuestionsInfo">Readers answer one question at a time.</string>
+    <string name="KavenPollQuestionHeader">Question %1$d</string>
+    <string name="KavenPollRemoveQuestion">Remove</string>
+    <string name="KavenPollFollowUpHint">Ask a follow-up question</string>
+    <string name="KavenPollExtraOptionHint">Option %1$d</string>
+    <string name="KavenPollExtraQuestionNeeded">Fill in question %1$d and at least 2 answers, or remove it.</string>
+    <string name="KavenPollQuestionOf">Question %1$d of %2$d</string>
+    <string name="KavenPollQuestionNum">Question %1$d</string>
+    <string name="KavenPollMultiPosted">Posted %1$d questions × %2$d versions. This account sees version %3$s.</string>
+    <string name="KavenPollMultiPostedNeutral">Posted %1$d questions × %2$d versions. This account sees the neutral version.</string>
 </resources>

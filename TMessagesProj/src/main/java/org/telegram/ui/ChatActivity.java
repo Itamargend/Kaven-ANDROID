@@ -196,6 +196,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.kaven.KavenAbPolls;
+import org.telegram.messenger.kaven.KavenAbTag;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.camera.CameraView;
@@ -2953,6 +2954,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.dialogIsTranslatable)
             .add(NotificationCenter.messageTranslated)
             .add(NotificationCenter.messageTranslating)
+            .add(NotificationCenter.kavenAbPollsDidChange)
             .add(NotificationCenter.onReceivedChannelDifference)
             .add(NotificationCenter.storiesUpdated)
             .add(NotificationCenter.channelRecommendationsLoaded)
@@ -21527,6 +21529,9 @@ public class ChatActivity extends BaseFragment implements
         } else if (first) {
             hasAllMentionsLocal = true;
         }
+        // Kaven: scan the loaded batch first so multi-question counts and already-voted/closed questions are known before hiding.
+        KavenAbPolls.observeMessages(messArr, currentAccount);
+
         if (load_type == 4) {
             startLoadFromMessageId = loaded_max_id;
 
@@ -21923,8 +21928,11 @@ public class ChatActivity extends BaseFragment implements
             if (obj.type < 0 || loadIndex == 1 && action instanceof TLRPC.TL_messageActionChatMigrateTo) {
                 continue;
             }
-            // Kaven: each reader sees one version of a versioned poll.
+            // Kaven: each reader sees one version of a versioned poll, and follow-up questions unlock one by one.
             if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
+                if (!KavenAbPolls.isWrongVersion(obj, currentAccount)) {
+                    kavenStashDeferredQuestion(obj);
+                }
                 continue;
             }
 
@@ -23134,6 +23142,7 @@ public class ChatActivity extends BaseFragment implements
             boolean conversion = false;
             boolean deletedThreadMessage = false;
             for (int msg_id : markAsDeletedMessages) {
+                kavenRemoveDeferredQuestion(msg_id);
                 MessageObject msg = messagesDict[0].get(msg_id);
                 if (msg_id == threadMessageId) {
                     deletedThreadMessage = true;
@@ -23196,6 +23205,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
             Integer msgId = (Integer) args[0];
+            kavenUpdateDeferredQuestionId(msgId, (Integer) args[1], args.length > 2 && args[2] instanceof TLRPC.Message ? (TLRPC.Message) args[2] : null);
             MessageObject obj = messagesDict[0].get(msgId);
             if (isThreadChat() && pendingSendMessagesDict.size() > 0) {
                 MessageObject object = pendingSendMessagesDict.get(msgId);
@@ -23919,6 +23929,7 @@ public class ChatActivity extends BaseFragment implements
                         isQuiz = media.poll.quiz;
                     }
                     MessageObject.updatePollResults(media, results);
+                    KavenAbPolls.observeMessage(object, currentAccount);
                     if (chatAdapter != null) {
                         pollView = chatAdapter.updateRowWithMessageObject(object, true, false);
                     }
@@ -23963,6 +23974,13 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+            }
+            kavenUpdateDeferredPollResults(pollId, (TLRPC.TL_poll) args[1], (TLRPC.PollResults) args[2]);
+            kavenRevealDeferredQuestions();
+        } else if (id == NotificationCenter.kavenAbPollsDidChange) {
+            long changedDialogId = (Long) args[0];
+            if (changedDialogId == dialog_id) {
+                kavenRevealDeferredQuestions();
             }
         } else if (id == NotificationCenter.didUpdateExtendedMedia) {
             long did = (Long) args[0];
@@ -26180,6 +26198,96 @@ public class ChatActivity extends BaseFragment implements
     private Runnable updateStreamingTopic;
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
+    private final ArrayList<MessageObject> kavenDeferredQuestions = new ArrayList<>();
+
+    private void kavenStashDeferredQuestion(MessageObject obj) {
+        if (obj == null) {
+            return;
+        }
+        final int id = obj.getId();
+        for (int i = 0; i < kavenDeferredQuestions.size(); i++) {
+            if (kavenDeferredQuestions.get(i).getId() == id) {
+                kavenDeferredQuestions.set(i, obj);
+                return;
+            }
+        }
+        kavenDeferredQuestions.add(obj);
+    }
+
+    private void kavenRemoveDeferredQuestion(int msgId) {
+        for (int i = kavenDeferredQuestions.size() - 1; i >= 0; i--) {
+            if (kavenDeferredQuestions.get(i).getId() == msgId) {
+                kavenDeferredQuestions.remove(i);
+            }
+        }
+    }
+
+    private void kavenUpdateDeferredQuestionId(int oldId, int newId, TLRPC.Message newMsg) {
+        for (int i = 0; i < kavenDeferredQuestions.size(); i++) {
+            final MessageObject deferred = kavenDeferredQuestions.get(i);
+            if (deferred.getId() == oldId) {
+                deferred.messageOwner.id = newId;
+                if (newMsg != null) {
+                    deferred.messageOwner.date = newMsg.date;
+                    if (newMsg.media != null) {
+                        deferred.messageOwner.media = newMsg.media;
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    private void kavenUpdateDeferredPollResults(long pollId, TLRPC.TL_poll poll, TLRPC.PollResults results) {
+        for (int i = 0; i < kavenDeferredQuestions.size(); i++) {
+            final MessageObject deferred = kavenDeferredQuestions.get(i);
+            if (deferred.getPollId() == pollId && deferred.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
+                final TLRPC.TL_messageMediaPoll media = (TLRPC.TL_messageMediaPoll) deferred.messageOwner.media;
+                if (poll != null) {
+                    media.poll = poll;
+                }
+                MessageObject.updatePollResults(media, results);
+                KavenAbPolls.observeMessage(deferred, currentAccount);
+            }
+        }
+    }
+
+    private void kavenRevealDeferredQuestions() {
+        if (kavenDeferredQuestions.isEmpty()) {
+            return;
+        }
+        final ArrayList<MessageObject> unlocked = new ArrayList<>();
+        for (int i = kavenDeferredQuestions.size() - 1; i >= 0; i--) {
+            final MessageObject deferred = kavenDeferredQuestions.get(i);
+            if (!KavenAbPolls.isHiddenVersion(deferred, currentAccount)) {
+                kavenDeferredQuestions.remove(i);
+                if (messagesDict[0].indexOfKey(deferred.getId()) < 0) {
+                    unlocked.add(deferred);
+                }
+            }
+        }
+        if (unlocked.isEmpty()) {
+            return;
+        }
+        unlocked.sort((a, b) -> {
+            final KavenAbTag ta = KavenAbPolls.tagOf(a);
+            final KavenAbTag tb = KavenAbPolls.tagOf(b);
+            final int qa = ta != null ? ta.questionIndex : 0;
+            final int qb = tb != null ? tb.questionIndex : 0;
+            if (qa != qb) {
+                return Integer.compare(qa, qb);
+            }
+            return Integer.compare(a.getId(), b.getId());
+        });
+        final boolean prevForwardEnd = forwardEndReached[0];
+        forwardEndReached[0] = true;
+        try {
+            processNewMessages(unlocked, true);
+        } finally {
+            forwardEndReached[0] = prevForwardEnd;
+        }
+    }
+
     private void processNewMessages(ArrayList<MessageObject> arr) {
         processNewMessages(arr, true);
     }
@@ -26420,6 +26528,8 @@ public class ChatActivity extends BaseFragment implements
             }
         }
 
+        KavenAbPolls.observeMessages(arr, currentAccount);
+
         boolean needMoveScrollToLastMessage = false;
 
         boolean reloadMegagroup = false;
@@ -26482,6 +26592,9 @@ public class ChatActivity extends BaseFragment implements
                     continue;
                 }
                 if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
+                    if (!KavenAbPolls.isWrongVersion(obj, currentAccount)) {
+                        kavenStashDeferredQuestion(obj);
+                    }
                     continue;
                 }
                 if (currentChat != null && currentChat.creator && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && (action instanceof TLRPC.TL_messageActionChatCreate || action instanceof TLRPC.TL_messageActionChatEditPhoto && messages.size() < 2)) {
@@ -26621,6 +26734,9 @@ public class ChatActivity extends BaseFragment implements
                     continue;
                 }
                 if (KavenAbPolls.isHiddenVersion(obj, currentAccount)) {
+                    if (!KavenAbPolls.isWrongVersion(obj, currentAccount)) {
+                        kavenStashDeferredQuestion(obj);
+                    }
                     continue;
                 }
                 if (currentChat != null && currentChat.creator && (!ChatObject.isChannel(currentChat) || currentChat.megagroup) && (action instanceof TLRPC.TL_messageActionChatCreate || action instanceof TLRPC.TL_messageActionChatEditPhoto && messages.size() < 2)) {

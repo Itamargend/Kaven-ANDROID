@@ -13,6 +13,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.NativeByteBuffer;
@@ -21,6 +22,7 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.io.FileWriter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.WeakHashMap;
 
@@ -65,16 +67,122 @@ public final class KavenAbPolls {
         return null;
     }
 
+    private static final HashMap<String, Integer> knownQuestionCounts = new HashMap<>();
+
     /**
-     * True when the message is a version of a poll that this account is not assigned to see. A version that failed to
-     * send stays visible, so its sender can retry or delete it.
+     * Scans a batch of chat messages before hiding so we know how many questions each poll group has
+     * ("Question 1 of 3") and which questions this account has already answered or seen closed.
      */
-    public static boolean isHiddenVersion(MessageObject messageObject, int account) {
+    public static void observeMessages(ArrayList<MessageObject> list, int account) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        for (int i = 0, N = list.size(); i < N; i++) {
+            observeMessage(list.get(i), account);
+        }
+    }
+
+    public static void observeMessage(MessageObject messageObject, int account) {
+        final KavenAbTag tag = tagOf(messageObject);
+        if (tag == null) {
+            return;
+        }
+        final long dialogId = messageObject.getDialogId();
+        final int candidateCount = tag.questionIndex + 1;
+        final String countKey = questionCountKey(dialogId, tag.groupId);
+        synchronized (knownQuestionCounts) {
+            final Integer prev = knownQuestionCounts.get(countKey);
+            final int stored = prev != null ? prev : preferences(account).getInt(countKey, 1);
+            if (candidateCount > stored) {
+                knownQuestionCounts.put(countKey, candidateCount);
+                preferences(account).edit().putInt(countKey, candidateCount).apply();
+            } else if (prev == null) {
+                knownQuestionCounts.put(countKey, stored);
+            }
+        }
+        if (!isWrongVersion(messageObject, account) && (messageObject.isVoted() || isClosed(messageObject))) {
+            markAnsweredQuiet(dialogId, tag.groupId, tag.questionIndex, account);
+        }
+    }
+
+    /** Total questions known for this poll's group (at least tag.questionIndex + 1). */
+    public static int questionCount(MessageObject messageObject, int account) {
+        final KavenAbTag tag = tagOf(messageObject);
+        if (tag == null) {
+            return 1;
+        }
+        final String countKey = questionCountKey(messageObject.getDialogId(), tag.groupId);
+        final int minCount = tag.questionIndex + 1;
+        synchronized (knownQuestionCounts) {
+            Integer cached = knownQuestionCounts.get(countKey);
+            if (cached == null) {
+                cached = preferences(account).getInt(countKey, minCount);
+                knownQuestionCounts.put(countKey, Math.max(cached, minCount));
+            }
+            return Math.max(cached, minCount);
+        }
+    }
+
+    private static boolean isClosed(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !(messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaPoll)) {
+            return false;
+        }
+        TLRPC.Poll poll = ((TLRPC.TL_messageMediaPoll) messageObject.messageOwner.media).poll;
+        return poll != null && poll.closed;
+    }
+
+    /** True when the message is a version of a poll that this account is not assigned to see. */
+    public static boolean isWrongVersion(MessageObject messageObject, int account) {
         KavenAbTag tag = tagOf(messageObject);
         if (tag == null || messageObject.isSendError()) {
             return false;
         }
         return tag.versionFor(UserConfig.getInstance(account).getClientUserId()) != tag.version;
+    }
+
+    /** True when this is a follow-up question waiting for the reader to answer the question before it. */
+    public static boolean isWaitingPreviousQuestion(MessageObject messageObject, int account) {
+        KavenAbTag tag = tagOf(messageObject);
+        if (tag == null || messageObject.isSendError() || tag.questionIndex <= 0) {
+            return false;
+        }
+        if (messageObject.isVoted() || isClosed(messageObject)) {
+            return false;
+        }
+        return !isAnswered(messageObject.getDialogId(), tag.groupId, tag.questionIndex - 1, account);
+    }
+
+    /**
+     * True when the message should stay hidden from this account: either another version of the poll, or a follow-up
+     * question waiting for the previous question to be answered. Failed sends stay visible so they can be retried.
+     */
+    public static boolean isHiddenVersion(MessageObject messageObject, int account) {
+        return isWrongVersion(messageObject, account) || isWaitingPreviousQuestion(messageObject, account);
+    }
+
+    public static boolean isAnswered(long dialogId, String groupId, int questionIndex, int account) {
+        return preferences(account).contains(answeredKey(dialogId, groupId, questionIndex));
+    }
+
+    private static void markAnsweredQuiet(long dialogId, String groupId, int questionIndex, int account) {
+        final String key = answeredKey(dialogId, groupId, questionIndex);
+        if (!preferences(account).contains(key)) {
+            preferences(account).edit().putLong(key, System.currentTimeMillis()).apply();
+        }
+    }
+
+    public static void markAnswered(MessageObject messageObject, int account) {
+        final KavenAbTag tag = tagOf(messageObject);
+        if (tag == null) {
+            return;
+        }
+        final long dialogId = messageObject.getDialogId();
+        markAnsweredQuiet(dialogId, tag.groupId, tag.questionIndex, account);
+        AndroidUtilities.runOnUIThread(() ->
+            NotificationCenter.getInstance(account).postNotificationName(
+                NotificationCenter.kavenAbPollsDidChange, dialogId, tag.groupId, tag.questionIndex
+            )
+        );
     }
 
     /** True while deleteOtherVersions deletes; those deletions don't look for further versions. UI thread only. */
@@ -120,7 +228,7 @@ public final class KavenAbPolls {
                             continue;
                         }
                         final KavenAbTag other = tagOf(cursor.byteBufferValue(1));
-                        if (other != null && other.groupId.equals(tag.groupId) && other.questionIndex == tag.questionIndex) {
+                        if (other != null && other.groupId.equals(tag.groupId)) {
                             others.add(mid);
                         }
                     }
@@ -296,6 +404,7 @@ public final class KavenAbPolls {
             KavenAbTag answerTag = answers.get(a) != null ? KavenAbTag.decode(answers.get(a).option) : null;
             logEvent(account, "vote", messageObject, tag, answerTag != null ? answerTag.answerIndex : -1, now);
         }
+        markAnswered(messageObject, account);
     }
 
     private static void logEvent(int account, String type, MessageObject messageObject, KavenAbTag tag, int answerIndex, long at) {
@@ -352,5 +461,13 @@ public final class KavenAbPolls {
             return "watched_" + messageObject.getDialogId() + "_" + tag.groupId + "_" + tag.questionIndex;
         }
         return "watched_" + messageObject.getDialogId() + "_" + messageObject.getId();
+    }
+
+    private static String answeredKey(long dialogId, String groupId, int questionIndex) {
+        return "answered_" + dialogId + "_" + groupId + "_" + questionIndex;
+    }
+
+    private static String questionCountKey(long dialogId, String groupId) {
+        return "qcount_" + dialogId + "_" + groupId;
     }
 }
