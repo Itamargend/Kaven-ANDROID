@@ -11730,4 +11730,17 @@
     <string name="KavenPollQuestionNum">Question %1$d</string>
     <string name="KavenPollMultiPosted">Posted %1$d questions × %2$d versions. This account sees version %3$s.</string>
     <string name="KavenPollMultiPostedNeutral">Posted %1$d questions × %2$d versions. This account sees the neutral version.</string>
+    <string name="KavenPollPreviewVersions">Preview versions</string>
+    <string name="KavenPollPreviewTitle">Preview</string>
+    <string name="KavenPollPreviewVersionA">Version A</string>
+    <string name="KavenPollPreviewVersionB">Version B</string>
+    <string name="KavenPollPreviewNeutral">Neutral</string>
+    <string name="KavenPollPreviewResultsHidden">Results hidden until close</string>
+    <string name="KavenPollPreviewWordingNote">Each reader sees one wording. Results stay hidden until the poll closes.</string>
+    <string name="KavenPollPreviewPictureNote">Pictures go out blurred. Tap the picture above to preview the reveal.</string>
+    <string name="KavenPollPreviewVideoNote">Clips must play to the end before voting. Tap the clip above to preview unlocking.</string>
+    <string name="KavenPollPreviewFollowUpNote">This follow-up question appears after the reader answers the previous question.</string>
+    <string name="KavenPollPreviewWatched">Watched · Voting unlocked</string>
+    <string name="KavenPollPreviewPost">Post %1$d versions</string>
+    <string name="KavenPollPreviewPostMulti">Post %1$d questions × %2$d versions</string>
 </resources>
