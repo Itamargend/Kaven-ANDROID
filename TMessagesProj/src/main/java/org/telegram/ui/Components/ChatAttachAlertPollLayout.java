@@ -198,6 +198,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private static final int KAVEN_MODE_VIDEO = 2;
     private final ToggleRow kavenVersionsRow = new ToggleRow();
     private int kavenTestMode = KAVEN_MODE_WORDING;
+    private int kavenModeHeaderRow = -1;
     private int kavenModePickerRow = -1;
     private int kavenModeSpacerRow = -1;
     private int kavenVersionARow = -1;
@@ -1701,6 +1702,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         poll2vLimitByCountryRow.row = -1;
         poll2vLimitByCountryListRow = -1;
         kavenVersionsRow.row = -1;
+        kavenModeHeaderRow = -1;
         kavenModePickerRow = -1;
         kavenModeSpacerRow = -1;
         kavenVersionARow = -1;
@@ -1730,6 +1732,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         paddingRow = rowCount++;
 
         if (kavenActive) {
+            kavenModeHeaderRow = rowCount++;
             kavenModePickerRow = rowCount++;
             kavenModeSpacerRow = rowCount++;
         }
@@ -2542,7 +2545,10 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             switch (holder.getItemViewType()) {
                 case VIEW_TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == questionHeaderRow) {
+                    if (position == kavenModeHeaderRow) {
+                        cell.getTextView().setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+                        cell.setText(getString(R.string.KavenPollVersions));
+                    } else if (position == questionHeaderRow) {
                         cell.getTextView().setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
                         if (kavenVersionsOn()) {
                             cell.setText(getString(kavenTestMode == KAVEN_MODE_WORDING ? R.string.KavenPollQuestionHeaderWording : R.string.KavenPollQuestionHeaderShared));
@@ -3504,7 +3510,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 return VIEW_TYPE_KAVEN_VERSION_INPUT;
             } else if (position == kavenAnonymousInfoRow) {
                 return VIEW_TYPE_KAVEN_ANON_INFO;
-            } else if (position == questionHeaderRow || position == answerHeaderRow || position == settingsHeaderRow || position == solutionRowHeader) {
+            } else if (position == kavenModeHeaderRow || position == questionHeaderRow || position == answerHeaderRow || position == settingsHeaderRow || position == solutionRowHeader) {
                 return VIEW_TYPE_HEADER;
             } else if (position == questionSectionRow || position == kavenModeSpacerRow) {
                 return 1;
@@ -4067,7 +4073,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         public KavenModePickerCell(Context context) {
             super(context);
             setOrientation(LinearLayout.VERTICAL);
-            setPadding(dp(16), dp(12), dp(16), dp(10));
+            setPadding(dp(16), dp(4), dp(16), dp(12));
 
             track = new LinearLayout(context);
             track.setOrientation(LinearLayout.HORIZONTAL);
