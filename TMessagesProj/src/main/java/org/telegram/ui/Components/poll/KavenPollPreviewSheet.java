@@ -339,15 +339,7 @@ public class KavenPollPreviewSheet extends BottomSheet {
         bubble.addView(cardFooterView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         chatSurface.addView(bubble, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        content.addView(chatSurface, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
-
-        // Mode explanation note
-        infoNoteView = new TextView(context);
-        infoNoteView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        infoNoteView.setTextColor(getThemedColor(Theme.key_dialogTextGray3));
-        infoNoteView.setGravity(Gravity.CENTER);
-        infoNoteView.setPadding(dp(8), 0, dp(8), dp(4));
-        content.addView(infoNoteView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        content.addView(chatSurface, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
         scrollView.addView(content, LayoutHelper.createScroll(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         root.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -357,13 +349,7 @@ public class KavenPollPreviewSheet extends BottomSheet {
         buttonWrap.setPadding(dp(16), dp(8), dp(16), dp(16));
 
         TextView postButton = new TextView(context);
-        final String postLabel;
-        if (data.questions.size() > 1) {
-            postLabel = formatString(R.string.KavenPollPreviewPostMulti, data.questions.size(), versionCount);
-        } else {
-            postLabel = formatString(R.string.KavenPollPreviewPost, versionCount);
-        }
-        postButton.setText(postLabel);
+        postButton.setText(getString(R.string.KavenPollPreviewPost));
         postButton.setTypeface(AndroidUtilities.bold());
         postButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         postButton.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
@@ -450,16 +436,6 @@ public class KavenPollPreviewSheet extends BottomSheet {
         if (footer.length() > 0) footer.append(" · ");
         footer.append(getString(R.string.KavenPollAnonymousTitle));
         cardFooterView.setText(footer.toString());
-
-        if (selectedQuestion > 0) {
-            infoNoteView.setText(getString(R.string.KavenPollPreviewFollowUpNote));
-        } else if (data.mode == MODE_PICTURE) {
-            infoNoteView.setText(getString(R.string.KavenPollPreviewPictureNote));
-        } else if (data.mode == MODE_VIDEO) {
-            infoNoteView.setText(getString(R.string.KavenPollPreviewVideoNote));
-        } else {
-            infoNoteView.setText(getString(R.string.KavenPollPreviewWordingNote));
-        }
     }
 
     private void updateMediaState() {

@@ -1800,9 +1800,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         } else {
             if (isChannel) {
                 kavenVersionsRow.row = rowCount++;
-                if (kavenVersionsRow.checked) {
-                    kavenAnonymousInfoRow = rowCount++;
-                }
             }
             if (!isChannel) {
                 poll2vAnonymousRow = rowCount++;
@@ -2584,16 +2581,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     } else if (position == settingsSectionRow) {
                         cell.setFixedSize(12);
                         cell.setText(null);
-                    } else if (position == kavenVersionsInfoRow) {
-                        if (kavenTestMode == KAVEN_MODE_PICTURE) {
-                            cell.setText(getString(R.string.KavenPollVersionsFooterPicture));
-                        } else if (kavenTestMode == KAVEN_MODE_VIDEO) {
-                            cell.setText(getString(R.string.KavenPollVersionsFooterVideo));
-                        } else {
-                            cell.setText(getString(R.string.KavenPollVersionsFooterWording));
-                        }
-                    } else if (position == kavenExtraInfoRow) {
-                        cell.setText(getString(R.string.KavenPollExtraQuestionsInfo));
+                    } else if (position == kavenVersionsInfoRow || position == kavenExtraInfoRow) {
+                        cell.setFixedSize(12);
+                        cell.setText(null);
                     } else if (kavenExtraRowAt(position) != null && kavenExtraRowAt(position).kind == KavenExtraRow.SPACER) {
                         cell.setFixedSize(12);
                         cell.setText(null);
@@ -2776,7 +2766,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     final PollAttachedMedia media = kavenMediaForCurrentMode(mediaIndex);
                     final String subtitle;
                     if (media != null) {
-                        subtitle = getString(isVideo ? R.string.KavenPollVideoSelected : R.string.KavenPollPictureSelected);
+                        subtitle = null;
                     } else if (optional) {
                         subtitle = getString(isVideo ? R.string.KavenPollPickVideoOptional : R.string.KavenPollPickPictureOptional);
                     } else {
@@ -4067,13 +4057,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private class KavenModePickerCell extends LinearLayout {
         private final LinearLayout track;
         private final TextView[] tabs = new TextView[3];
-        private final TextView hintView;
         private int selectedMode = -1;
 
         public KavenModePickerCell(Context context) {
             super(context);
             setOrientation(LinearLayout.VERTICAL);
-            setPadding(dp(16), dp(4), dp(16), dp(12));
+            setPadding(dp(16), dp(4), dp(16), dp(14));
 
             track = new LinearLayout(context);
             track.setOrientation(LinearLayout.HORIZONTAL);
@@ -4105,12 +4094,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 track.addView(tabs[idx], LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
             }
 
-            hintView = new TextView(context);
-            hintView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-            hintView.setGravity(Gravity.CENTER);
-            ThemeBind.textColor(hintView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
-            addView(hintView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 7, 0, 0));
-
             setSelectedMode(kavenTestMode);
         }
 
@@ -4125,13 +4108,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 tabs[i].setBackground(selected ? Theme.createRoundRectDrawable(dp(8), activeBg) : null);
                 tabs[i].setTextColor(selected ? activeText : inactiveText);
                 tabs[i].setTypeface(selected ? AndroidUtilities.bold() : Typeface.DEFAULT);
-            }
-            if (mode == KAVEN_MODE_PICTURE) {
-                hintView.setText(getString(R.string.KavenPollModeHintPicture));
-            } else if (mode == KAVEN_MODE_VIDEO) {
-                hintView.setText(getString(R.string.KavenPollModeHintVideo));
-            } else {
-                hintView.setText(getString(R.string.KavenPollModeHintWording));
             }
         }
     }
@@ -4190,7 +4166,15 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             badgeView.setText(badgeLetter);
             badgeView.setBackground(Theme.createRoundRectDrawable(dp(9), badgeColor));
             titleView.setText(title);
-            subtitleView.setText(subtitle);
+            final boolean hasSub = !TextUtils.isEmpty(subtitle);
+            subtitleView.setVisibility(hasSub ? View.VISIBLE : View.GONE);
+            if (hasSub) {
+                subtitleView.setText(subtitle);
+            }
+            FrameLayout.LayoutParams tlp = (FrameLayout.LayoutParams) titleView.getLayoutParams();
+            tlp.gravity = (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | (hasSub ? Gravity.TOP : Gravity.CENTER_VERTICAL);
+            tlp.topMargin = hasSub ? dp(12) : 0;
+            titleView.setLayoutParams(tlp);
             attachButton.setAttachedMedia(media, false);
             divider = needDivider;
             invalidate();

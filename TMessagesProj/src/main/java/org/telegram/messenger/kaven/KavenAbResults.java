@@ -748,6 +748,20 @@ public final class KavenAbResults {
         }
     }
 
+    public static String formatCiRange(GapStat gap) {
+        if (gap.lowPts > 0.0) {
+            int lo = Math.max(1, (int) Math.round(gap.lowPts));
+            int hi = Math.max(lo, (int) Math.round(gap.highPts));
+            return LocaleController.formatString(R.string.KavenPollResultsCiRange, "+" + lo, "+" + hi);
+        } else if (gap.highPts < 0.0) {
+            int lo = Math.max(1, (int) Math.round(-gap.highPts));
+            int hi = Math.max(lo, (int) Math.round(-gap.lowPts));
+            return LocaleController.formatString(R.string.KavenPollResultsCiRange, "+" + lo, "+" + hi);
+        } else {
+            return LocaleController.formatString(R.string.KavenPollResultsCiRange, formatSignedPts(gap.lowPts), formatSignedPts(gap.highPts));
+        }
+    }
+
     public static String formatSignedPts(double val) {
         if (Math.abs(val) < 0.05) {
             return "0.0";
@@ -1048,7 +1062,10 @@ public final class KavenAbResults {
             ? ("✓  " + LocaleController.getString(R.string.KavenPollResultsClearWinner))
             : ("≈  " + LocaleController.getString(R.string.KavenPollResultsInconclusiveBadge));
         String bigDelta = String.format(Locale.US, "%+.1f pts", qr.primaryGap.displayDelta(false));
-        String headline = formatHeadline(qr.primaryGap);
+        char winnerChar = qr.primaryGap.significant ? (qr.primaryGap.diffPts > 0 ? qr.primaryGap.leftVersion : qr.primaryGap.rightVersion) : 0;
+        String headline = qr.primaryGap.significant
+            ? LocaleController.formatString(R.string.KavenPollResultsLeadsOn, String.valueOf(winnerChar), qr.primaryGap.answerText)
+            : LocaleController.getString(R.string.KavenPollResultsTooClose);
 
         TextPaint headPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         headPaint.setColor(ink);

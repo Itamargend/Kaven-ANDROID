@@ -468,17 +468,15 @@ public class KavenResultsActivity extends BaseFragment {
                 KavenAbResults.formatSignedPts(gap.highPts)
             );
         }
-        TextView leadTv = makeLabel(ctx, leadSubtitle, 13.5f, subColor, true);
-        callout.addView(leadTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
-
-        TextView headlineTv = makeLabel(ctx, KavenAbResults.formatHeadline(gap), 14.5f, textColor, false);
-        callout.addView(headlineTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+        TextView leadTv = makeLabel(ctx, leadSubtitle, 14f, textColor, true);
+        callout.addView(leadTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
         GapIntervalView gapView = new GapIntervalView(ctx, gap, subColor);
         animatableViews.add(gapView);
         callout.addView(gapView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64, 0, 0, 0, 0));
 
-        TextView ciCaption = makeLabel(ctx, LocaleController.getString(R.string.KavenPollResultsConfidenceNote), 11, subColor, false);
+        TextView ciCaption = makeLabel(ctx, KavenAbResults.formatCiRange(gap), 11.5f, subColor, false);
+        ciCaption.setFontFeatureSettings("tnum");
         ciCaption.setGravity(Gravity.CENTER_HORIZONTAL);
         callout.addView(ciCaption, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
@@ -561,9 +559,10 @@ public class KavenResultsActivity extends BaseFragment {
         chartCard.addView(makeSectionTitle(ctx, LocaleController.getString(R.string.KavenPollResultsOverTime)),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
-        TextView scrubHud = makeLabel(ctx, LocaleController.getString(R.string.KavenPollResultsScrubHint), 12, subColor, false);
+        TextView scrubHud = makeLabel(ctx, "", 12, textColor, true);
         scrubHud.setFontFeatureSettings("tnum");
-        chartCard.addView(scrubHud, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+        scrubHud.setVisibility(View.GONE);
+        chartCard.addView(scrubHud, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
 
         List<KavenAbResults.VersionStat> chartSeries = new ArrayList<>();
         for (KavenAbResults.VersionStat vs : qr.versions) {
@@ -940,9 +939,10 @@ public class KavenResultsActivity extends BaseFragment {
         LinearLayout chartCard = createCard(ctx);
         chartCard.addView(makeSectionTitle(ctx, LocaleController.getString(R.string.KavenPollResultsOverTime)),
             LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
-        TextView scrubHud = makeLabel(ctx, LocaleController.getString(R.string.KavenPollResultsScrubHint), 12, subColor, false);
+        TextView scrubHud = makeLabel(ctx, "", 12, textColor, true);
         scrubHud.setFontFeatureSettings("tnum");
-        chartCard.addView(scrubHud, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+        scrubHud.setVisibility(View.GONE);
+        chartCard.addView(scrubHud, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
         OverTimeChartView chart = new OverTimeChartView(ctx, Collections.singletonList(vs), subColor, textColor, scrubHud);
         animatableViews.add(chart);
         chartCard.addView(chart, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 175));
@@ -1650,9 +1650,8 @@ public class KavenResultsActivity extends BaseFragment {
         private void updateHudText() {
             if (hudLabel == null) return;
             if (scrubIndex < 0) {
-                hudLabel.setText(LocaleController.getString(R.string.KavenPollResultsScrubHint));
-                hudLabel.setTextColor(defaultHudColor);
-                hudLabel.setTypeface(Typeface.DEFAULT);
+                hudLabel.setText("");
+                hudLabel.setVisibility(View.GONE);
                 return;
             }
             StringBuilder sb = new StringBuilder();
@@ -1661,6 +1660,7 @@ public class KavenResultsActivity extends BaseFragment {
                 int val = vs.cumulative24h[Math.min(scrubIndex, vs.cumulative24h.length - 1)];
                 sb.append("  ·  ").append(vs.version).append(" ").append(KavenAbResults.formatInt(val));
             }
+            hudLabel.setVisibility(View.VISIBLE);
             hudLabel.setText(sb.toString());
             hudLabel.setTextColor(activeHudColor);
             hudLabel.setTypeface(AndroidUtilities.bold());
