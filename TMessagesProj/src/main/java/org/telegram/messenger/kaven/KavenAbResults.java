@@ -100,9 +100,11 @@ public final class KavenAbResults {
         public final double seenPct;
         public final List<AnswerStat> answers;
         public final int[] cumulative24h; // 13 points: 0h, 2h, ..., 24h
+        public final TLRPC.Message sourceMessage;
 
         public VersionStat(char version, String question, int totalVotes, int realVotes,
-                           int seenCount, double seenPct, List<AnswerStat> answers, int[] cumulative24h) {
+                           int seenCount, double seenPct, List<AnswerStat> answers, int[] cumulative24h,
+                           TLRPC.Message sourceMessage) {
             this.version = version;
             this.question = question;
             this.totalVotes = totalVotes;
@@ -111,6 +113,7 @@ public final class KavenAbResults {
             this.seenPct = seenPct;
             this.answers = answers;
             this.cumulative24h = cumulative24h;
+            this.sourceMessage = sourceMessage;
         }
     }
 
@@ -122,10 +125,12 @@ public final class KavenAbResults {
         public final double diffPts;     // (pLeft - pRight) * 100
         public final double lowPts;      // diffPts - 1.96 * se * 100
         public final double highPts;     // diffPts + 1.96 * se * 100
+        public final double relativeLiftPct; // (pLeft - pRight) / pRight * 100
+        public final double winnerRelativeLiftPct; // positive lift of winner over loser
         public final boolean significant;
 
         public GapStat(char leftVersion, char rightVersion, int answerIndex, String answerText,
-                       double diffPts, double lowPts, double highPts) {
+                       double diffPts, double lowPts, double highPts, double relativeLiftPct, double winnerRelativeLiftPct) {
             this.leftVersion = leftVersion;
             this.rightVersion = rightVersion;
             this.answerIndex = answerIndex;
@@ -133,7 +138,16 @@ public final class KavenAbResults {
             this.diffPts = diffPts;
             this.lowPts = lowPts;
             this.highPts = highPts;
+            this.relativeLiftPct = relativeLiftPct;
+            this.winnerRelativeLiftPct = winnerRelativeLiftPct;
             this.significant = lowPts > 0.0 || highPts < 0.0;
+        }
+
+        public double displayDelta(boolean relative) {
+            if (relative) {
+                return significant ? Math.abs(winnerRelativeLiftPct) : relativeLiftPct;
+            }
+            return significant ? Math.abs(diffPts) : diffPts;
         }
     }
 
@@ -244,9 +258,10 @@ public final class KavenAbResults {
         final int[] realVotes;
         final int testType;
         final long dateSec;
+        final TLRPC.Message sourceMessage;
 
         RawPoll(int questionIndex, char version, String question, List<String> answerTexts,
-                int[] realVotes, int testType, long dateSec) {
+                int[] realVotes, int testType, long dateSec, TLRPC.Message sourceMessage) {
             this.questionIndex = questionIndex;
             this.version = version;
             this.question = question;
@@ -254,6 +269,7 @@ public final class KavenAbResults {
             this.realVotes = realVotes;
             this.testType = testType;
             this.dateSec = dateSec;
+            this.sourceMessage = sourceMessage;
         }
     }
 
@@ -418,7 +434,7 @@ public final class KavenAbResults {
         } else if (mp.attached_media instanceof TLRPC.TL_messageMediaDocument && MessageObject.isVideoDocument(mp.attached_media.document)) {
             testType = TEST_VIDEO;
         }
-        return new RawPoll(tag.questionIndex, tag.version, question, texts, realVotes, testType, msg.date);
+        return new RawPoll(tag.questionIndex, tag.version, question, texts, realVotes, testType, msg.date, msg);
     }
 
     private static List<LocalEvent> readLocalEvents(String groupId) {
@@ -583,7 +599,7 @@ public final class KavenAbResults {
                     curve[step] = Math.max(curve[step - 1], Math.min(totalVotes, val));
                 }
 
-                versionStats.add(new VersionStat(v, qText, totalVotes, realTotal, seenCount, seenPct, answerStats, curve));
+                versionStats.add(new VersionStat(v, qText, totalVotes, realTotal, seenCount, seenPct, answerStats, curve, raw != null ? raw.sourceMessage : null));
 
                 // Deterministic sample vote rows for export (120 rows per version)
                 final int sampleCount = 120;
@@ -699,7 +715,15 @@ public final class KavenAbResults {
         double seR = right.totalVotes > 0 ? pR * (1.0 - pR) / right.totalVotes : 0.0;
         double diff = (pL - pR) * 100.0;
         double margin = Z_95 * Math.sqrt(seL + seR) * 100.0;
-        return new GapStat(left.version, right.version, answerIndex, aLeft.text, diff, diff - margin, diff + margin);
+        double relLift = pR > 0.0001 ? ((pL - pR) / pR) * 100.0 : 0.0;
+        double winnerRelLift = diff >= 0.0
+            ? (pR > 0.0001 ? ((pL - pR) / pR) * 100.0 : 0.0)
+            : (pL > 0.0001 ? ((pR - pL) / pL) * 100.0 : 0.0);
+        return new GapStat(left.version, right.version, answerIndex, aLeft.text, diff, diff - margin, diff + margin, relLift, winnerRelLift);
+    }
+
+    public static String formatSignedPct(double pct) {
+        return String.format(Locale.US, "%+.1f%%", pct);
     }
 
     public static String formatHeadline(GapStat gap) {
@@ -1018,50 +1042,81 @@ public final class KavenAbResults {
         c.restore();
         y += titleLayout.getHeight() + 26f;
 
-        // Headline callout card
+        // Status pill + Hero delta + Headline callout card
+        int accentCol = qr.primaryGap.significant ? (qr.primaryGap.diffPts > 0 ? colorB : colorA) : 0xFF7B8794;
+        String statusText = qr.primaryGap.significant
+            ? ("✓  " + LocaleController.getString(R.string.KavenPollResultsClearWinner))
+            : ("≈  " + LocaleController.getString(R.string.KavenPollResultsInconclusiveBadge));
+        String bigDelta = String.format(Locale.US, "%+.1f pts", qr.primaryGap.displayDelta(false));
         String headline = formatHeadline(qr.primaryGap);
+
         TextPaint headPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         headPaint.setColor(ink);
         headPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        headPaint.setTextSize(34f);
+        headPaint.setTextSize(30f);
         StaticLayout headLayout = StaticLayout.Builder.obtain(headline, 0, headline.length(), headPaint, (int) (innerW - 64))
             .setMaxLines(3).build();
 
-        float calloutH = headLayout.getHeight() + 116f;
+        float calloutH = headLayout.getHeight() + 210f;
         Paint calloutBg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        calloutBg.setColor(qr.primaryGap.significant ? 0xFFECF8F1 : 0xFFF2F4F7);
+        calloutBg.setColor((accentCol & 0x00FFFFFF) | 0x16000000);
         RectF calloutRect = new RectF(pad, y, W - pad, y + calloutH);
         c.drawRoundRect(calloutRect, 24, 24, calloutBg);
+
+        // Status pill
+        TextPaint pillPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        pillPaint.setColor(accentCol);
+        pillPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        pillPaint.setTextSize(22f);
+        float pillW = pillPaint.measureText(statusText) + 34f;
+        Paint pillBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pillBg.setColor((accentCol & 0x00FFFFFF) | 0x22000000);
+        c.drawRoundRect(new RectF(pad + 32f, y + 22f, pad + 32f + pillW, y + 60f), 19, 19, pillBg);
+        c.drawText(statusText, pad + 49f, y + 48f, pillPaint);
+
+        // Big delta number
+        TextPaint deltaPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        deltaPaint.setColor(accentCol);
+        deltaPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        deltaPaint.setTextSize(54f);
+        c.drawText(bigDelta, pad + 32f, y + 124f, deltaPaint);
+
         c.save();
-        c.translate(pad + 32f, y + 26f);
+        c.translate(pad + 32f, y + 140f);
         headLayout.draw(c);
         c.restore();
 
-        // Mini 95% confidence interval bar inside callout
+        // Upgraded Forest Plot 95% confidence interval bar inside callout
         float barLeft = pad + 44f;
         float barRight = W - pad - 44f;
-        float barY = y + headLayout.getHeight() + 68f;
+        float barY = y + 148f + headLayout.getHeight() + 26f;
         double maxAbs = Math.max(15.0, Math.ceil(Math.max(Math.abs(qr.primaryGap.lowPts), Math.abs(qr.primaryGap.highPts)) / 5.0) * 5.0);
         Paint trackP = new Paint(Paint.ANTI_ALIAS_FLAG);
         trackP.setColor(0xFFD5DDE5);
-        trackP.setStrokeWidth(8f);
+        trackP.setStrokeWidth(7f);
         trackP.setStrokeCap(Paint.Cap.ROUND);
         c.drawLine(barLeft, barY, barRight, barY, trackP);
         float zeroX = (barLeft + barRight) / 2f;
         Paint zeroP = new Paint(Paint.ANTI_ALIAS_FLAG);
         zeroP.setColor(0xFF7B8794);
         zeroP.setStrokeWidth(3f);
-        c.drawLine(zeroX, barY - 16f, zeroX, barY + 16f, zeroP);
+        zeroP.setPathEffect(new DashPathEffect(new float[]{6f, 5f}, 0));
+        c.drawLine(zeroX, barY - 18f, zeroX, barY + 18f, zeroP);
         float loX = (float) (zeroX + (qr.primaryGap.lowPts / maxAbs) * ((barRight - barLeft) / 2f));
         float hiX = (float) (zeroX + (qr.primaryGap.highPts / maxAbs) * ((barRight - barLeft) / 2f));
         float ptX = (float) (zeroX + (qr.primaryGap.diffPts / maxAbs) * ((barRight - barLeft) / 2f));
+        Paint ciBandP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ciBandP.setColor((accentCol & 0x00FFFFFF) | 0x44000000);
+        c.drawRoundRect(new RectF(loX, barY - 10f, hiX, barY + 10f), 10f, 10f, ciBandP);
         Paint ciP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ciP.setColor(qr.primaryGap.significant ? (qr.primaryGap.diffPts > 0 ? colorB : colorA) : 0xFF7B8794);
-        ciP.setStrokeWidth(16f);
+        ciP.setColor(accentCol);
+        ciP.setStrokeWidth(6f);
         ciP.setStrokeCap(Paint.Cap.ROUND);
         c.drawLine(loX, barY, hiX, barY, ciP);
-        c.drawCircle(ptX, barY, 13f, ciP);
-        y += calloutH + 34f;
+        c.drawLine(loX, barY - 11f, loX, barY + 11f, ciP);
+        c.drawLine(hiX, barY - 11f, hiX, barY + 11f, ciP);
+        c.drawCircle(ptX, barY, 12f, ciP);
+        y += calloutH + 28f;
 
         // Legend row
         Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
