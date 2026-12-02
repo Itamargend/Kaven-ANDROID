@@ -9,6 +9,7 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -36,6 +37,44 @@ public final class KavenAbPolls {
     private static final String PREFERENCES = "kaven_ab_polls";
     /** One JSON object per line, in the app's files folder: reveals and votes on versioned polls. */
     public static final String EVENTS_FILE = "kaven_ab_events.jsonl";
+    /** Optional debug-only file ("A", "B", or "N") that switches this device into Reader view for testing/recording. */
+    public static final String DEMO_READER_FILE = "kaven_demo_reader.txt";
+    private static long demoReaderLastCheckMs;
+    private static char demoReaderCachedVersion;
+
+    /** Returns 'A', 'B', or 'N' only when the opt-in debug demo-reader file exists; 0 in normal operation. */
+    public static char demoReaderVersion() {
+        if (!BuildVars.DEBUG_VERSION || ApplicationLoader.applicationContext == null) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        if (now - demoReaderLastCheckMs < 500L) {
+            return demoReaderCachedVersion;
+        }
+        demoReaderLastCheckMs = now;
+        char result = 0;
+        try {
+            File file = new File(ApplicationLoader.getFilesDirFixed(), DEMO_READER_FILE);
+            if (file.exists() && file.isFile()) {
+                try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(file))) {
+                    String line = br.readLine();
+                    if (line != null) {
+                        String trimmed = line.trim().toUpperCase(Locale.US);
+                        if ("A".equals(trimmed)) {
+                            result = KavenAbTag.VERSION_A;
+                        } else if ("B".equals(trimmed)) {
+                            result = KavenAbTag.VERSION_B;
+                        } else if ("N".equals(trimmed)) {
+                            result = KavenAbTag.VERSION_NEUTRAL;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        demoReaderCachedVersion = result;
+        return result;
+    }
 
     private KavenAbPolls() {
     }
@@ -137,6 +176,11 @@ public final class KavenAbPolls {
         if (tag == null || messageObject.isSendError()) {
             return false;
         }
+        char demo = demoReaderVersion();
+        if (demo != 0) {
+            char assigned = (demo == KavenAbTag.VERSION_NEUTRAL && tag.versionCount < 3) ? KavenAbTag.VERSION_B : demo;
+            return assigned != tag.version;
+        }
         return tag.versionFor(UserConfig.getInstance(account).getClientUserId()) != tag.version;
     }
 
@@ -162,6 +206,9 @@ public final class KavenAbPolls {
 
     /** True only for channel owners/admins (or poll creator) on a sent versioned poll. Readers never see results. */
     public static boolean canCompareResults(MessageObject messageObject, int account) {
+        if (demoReaderVersion() != 0) {
+            return false;
+        }
         if (messageObject == null || messageObject.messageOwner == null || messageObject.isForwarded() || !messageObject.isSent()) {
             return false;
         }
