@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kaven app icon background: a violet gradient (KAVEN.md). -->
+<!-- Kaven app icon background: Obsidian Precision matte gradient (KAVEN.md). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -14,8 +14,8 @@
                 android:startY="0"
                 android:endX="0"
                 android:endY="108">
-                <item android:offset="0" android:color="#FF8E7CF8" />
-                <item android:offset="1" android:color="#FF5A43DC" />
+                <item android:offset="0" android:color="#FF181C26" />
+                <item android:offset="1" android:color="#FF0A0C12" />
             </gradient>
         </aapt:attr>
     </path>
