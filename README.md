@@ -9,7 +9,7 @@ Turn any Telegram channel poll into a native A/B test across wording, pictures, 
 **Related repositories:**
 - **Unified submission hub & `git apply` patches:** [`Itamargend/kaven-ab-polls`](https://github.com/Itamargend/kaven-ab-polls) (`ios/` + `android/` patches, `Media/demo.mp4`, and MTProto proposal)
 - **Full Android diff:** [`main...ab-polls`](https://github.com/Itamargend/Kaven-ANDROID/compare/main...ab-polls) (`19` feature files, `+6,279 / -38` lines)
-- **iOS parity build:** [`Itamargend/Kaven-IOS`](https://github.com/Itamargend/Kaven-IOS) (Telegram for iOS 13.2)
+- **iOS parity build:** [`Itamargend/Kaven-IOS`](https://github.com/Itamargend/Kaven-IOS/tree/ab-polls) (Telegram for iOS 13.2)
 
 ---
 
