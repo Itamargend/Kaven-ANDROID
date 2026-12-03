@@ -85,6 +85,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
@@ -1986,7 +1987,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                         messageString = getString(R.string.BoostingGiveawayResults);
                                     } else if (message.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
                                         TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) message.messageOwner.media;
-                                        if (mediaPoll.poll.question != null && mediaPoll.poll.question.entities != null) {
+                                        if (KavenAbPolls.tagOf(message) != null) {
+                                            // Kaven: no version's wording in the chat list; the reader may see another version.
+                                            messageString = DialogMediaIconsHelper.addDialogMediaSpan(getString(R.string.KavenPollWithVersions), R.drawable.dialog_media_poll_20, false);
+                                        } else if (mediaPoll.poll.question != null && mediaPoll.poll.question.entities != null) {
                                             SpannableString questionText = new SpannableString(mediaPoll.poll.question.text);
                                             MediaDataController.addTextStyleRuns(mediaPoll.poll.question.entities, mediaPoll.poll.question.text, questionText);
                                             MediaDataController.addAnimatedEmojiSpans(mediaPoll.poll.question.entities, questionText, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt());
@@ -6059,7 +6063,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             int colorKey = Theme.key_chats_attachMessage;
             if (message.messageOwner.media instanceof TLRPC.TL_messageMediaPoll) {
                 TLRPC.TL_messageMediaPoll mediaPoll = (TLRPC.TL_messageMediaPoll) message.messageOwner.media;
-                if (mediaPoll.poll.question != null && mediaPoll.poll.question.entities != null) {
+                if (KavenAbPolls.tagOf(message) != null) {
+                    innerMessage = DialogMediaIconsHelper.addDialogMediaSpan(getString(R.string.KavenPollWithVersions), R.drawable.dialog_media_poll_20, true);
+                } else if (mediaPoll.poll.question != null && mediaPoll.poll.question.entities != null) {
                     SpannableString questionText = new SpannableString(mediaPoll.poll.question.text.replace('\n', ' '));
                     MediaDataController.addTextStyleRuns(mediaPoll.poll.question.entities, mediaPoll.poll.question.text, questionText);
                     MediaDataController.addAnimatedEmojiSpans(mediaPoll.poll.question.entities, questionText, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt());

@@ -207,6 +207,7 @@ import org.telegram.messenger.video.OldVideoPlayerRewinder;
 import org.telegram.messenger.video.VideoAds;
 import org.telegram.messenger.video.VideoFramesRewinder;
 import org.telegram.messenger.video.VideoPlayerRewinder;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
@@ -1551,6 +1552,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         updateVideoPlayerTime();
                     }
                 } else {
+                    // Kaven: a poll version's video unlocks the vote once played to the end (KAVEN.md).
+                    KavenAbPolls.onVideoProgress(currentMessageObject, getCurrentVideoPosition(), getVideoDuration());
                     float progress = getCurrentVideoPosition() / (float) getVideoDuration();
                     if (shownControlsByEnd && !actionBarWasShownBeforeByEnd) {
                         progress = 0;
@@ -10292,6 +10295,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             isPlaying = false;
             AndroidUtilities.cancelRunOnUIThread(updateProgressRunnable);
             if (playbackState == ExoPlayer.STATE_ENDED) {
+                KavenAbPolls.onVideoEnded(currentMessageObject);
                 if (isCurrentVideo) {
                     if (!videoTimelineView.isDragging()) {
                         videoTimelineView.setProgress(videoTimelineView.getLeftProgress());

@@ -53,6 +53,7 @@ import androidx.core.view.inputmethod.InputContentInfoCompat;
 
 import org.json.JSONObject;
 import org.telegram.messenger.audioinfo.AudioInfo;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.support.SparseLongArray;
 import org.telegram.messenger.utils.EphemeralMessagesHelper;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
@@ -3916,6 +3917,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (waitingForCallback.containsKey(key)) {
             return 0;
         }
+        KavenAbPolls.logVote(messageObject, answers, currentAccount);
         TLRPC.TL_messages_sendVote req = new TLRPC.TL_messages_sendVote();
         req.msg_id = messageObject.getId();
         req.peer = getMessagesController().getInputPeer(messageObject.getDialogId());
@@ -5300,7 +5302,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 PollAttachedMediaPack.setAttachPath(newMsg, newMsg.attachPath, pollIndex);
                 newMsg.media = pollSendParams.poll;
-                newMsg.message = pollSendParams.caption;
+                // Kaven: a poll without a caption left the text null, so MessageObject.createMessageSendInfo skipped
+                // the video settings ("ve"), scheduleVideoConvert got none, and a poll video never converted or sent.
+                newMsg.message = pollSendParams.caption != null ? pollSendParams.caption : "";
                 if (pollSendParams.entities != null && !pollSendParams.entities.isEmpty()) {
                     newMsg.entities = pollSendParams.entities;
                     newMsg.flags |= TLRPC.MESSAGE_FLAG_HAS_ENTITIES;

@@ -2,13 +2,19 @@ package org.telegram.ui.Components.poll;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
@@ -23,11 +29,14 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.WebFile;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ClipRoundedDrawable;
@@ -461,7 +470,11 @@ public class PollContentDrawable extends Drawable implements DownloadController.
         } else {
             imageReceiver.setAlpha(alpha / 255f);
             imageReceiver.setImageCoords(bounds);
-            imageReceiver.draw(canvas);
+            if (kavenBlurred) {
+                kavenDrawBlurred(canvas, bounds);
+            } else {
+                imageReceiver.draw(canvas);
+            }
 
             if (isLocation && redLocationIcon != null) {
                 int w = (int) (redLocationIcon.getIntrinsicWidth() * 0.8f);
@@ -477,6 +490,7 @@ public class PollContentDrawable extends Drawable implements DownloadController.
                 bounds.centerX() + dp(22), bounds.centerY() + dp(22));
 
             if (isVideo && videoDurationText != null) {
+                kavenUpdateVideoBadge();
                 canvas.drawRoundRect(
                     bounds.left + dp(6),
                     bounds.top + dp(6),
@@ -518,6 +532,93 @@ public class PollContentDrawable extends Drawable implements DownloadController.
                 setIcon(getDefaultIcon(), true);
             }
             radialProgress.draw(canvas);
+        }
+    }
+
+    /** Kaven A/B polls (KAVEN.md): while a version's video locks the vote, its duration badge says to watch it. */
+    private boolean kavenVideoLocked;
+    private String kavenBadgeString;
+
+    public void setKavenVideoLocked(boolean locked) {
+        kavenVideoLocked = locked;
+    }
+
+    private void kavenUpdateVideoBadge() {
+        if (kavenVideoLocked && messageObject != null && KavenAbPolls.lockReason(messageObject, messageObject.currentAccount) != KavenAbPolls.LOCK_VIDEO) {
+            kavenVideoLocked = false; // played to the end in the viewer, or voted
+        }
+        final String duration = AndroidUtilities.formatLongDuration(videoDuration);
+        final String text = kavenVideoLocked ? duration + " · " + LocaleController.getString(R.string.KavenPollWatchHint) : duration;
+        if (!text.equals(kavenBadgeString)) {
+            kavenBadgeString = text;
+            videoDurationText.setText(text);
+        }
+    }
+
+    /** Kaven A/B polls (KAVEN.md): draw the picture blurred, with a hint, until the reader taps it. */
+    public boolean kavenBlurred;
+    private Bitmap kavenBlurSource;
+    private Bitmap kavenBlurBitmap;
+    private Paint kavenBlurPaint;
+    private Paint kavenDimPaint;
+    private Paint kavenPillPaint;
+    private TextPaint kavenHintPaint;
+    private final Matrix kavenBlurMatrix = new Matrix();
+    private final RectF kavenRect = new RectF();
+    private final RectF kavenBitmapRect = new RectF();
+
+    /** Never draws the picture itself: a blurred copy once it has loaded, a dim plate before that. */
+    private void kavenDrawBlurred(Canvas canvas, Rect bounds) {
+        if (kavenDimPaint == null) {
+            kavenBlurPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            kavenDimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            kavenDimPaint.setColor(0x4D000000);
+            kavenPillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            kavenPillPaint.setColor(0x8C000000);
+            kavenHintPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            kavenHintPaint.setColor(Color.WHITE);
+            kavenHintPaint.setTextSize(dp(14));
+            kavenHintPaint.setTypeface(AndroidUtilities.bold());
+        }
+        final Bitmap source = imageReceiver.getBitmap();
+        if (source != null && !source.isRecycled() && source != kavenBlurSource) {
+            kavenBlurSource = source;
+            kavenBlurBitmap = kavenBlur(source);
+        }
+        kavenRect.set(bounds);
+        final int[] radii = imageReceiver.getRoundRadius();
+        final float radius = radii != null && radii.length > 0 ? radii[0] : dp(6);
+        if (kavenBlurBitmap != null) {
+            final BitmapShader shader = new BitmapShader(kavenBlurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            kavenBitmapRect.set(0, 0, kavenBlurBitmap.getWidth(), kavenBlurBitmap.getHeight());
+            kavenBlurMatrix.setRectToRect(kavenBitmapRect, kavenRect, Matrix.ScaleToFit.FILL);
+            shader.setLocalMatrix(kavenBlurMatrix);
+            kavenBlurPaint.setShader(shader);
+            kavenBlurPaint.setAlpha(alpha);
+            canvas.drawRoundRect(kavenRect, radius, radius, kavenBlurPaint);
+        }
+        canvas.drawRoundRect(kavenRect, radius, radius, kavenDimPaint);
+        final String hint = LocaleController.getString(R.string.KavenPollRevealHint);
+        final float textWidth = kavenHintPaint.measureText(hint);
+        final float pillWidth = textWidth + dp(28);
+        final float pillHeight = dp(34);
+        final float cx = kavenRect.centerX();
+        final float cy = kavenRect.centerY();
+        canvas.drawRoundRect(cx - pillWidth / 2, cy - pillHeight / 2, cx + pillWidth / 2, cy + pillHeight / 2, pillHeight / 2, pillHeight / 2, kavenPillPaint);
+        canvas.drawText(hint, cx - textWidth / 2, cy - (kavenHintPaint.descent() + kavenHintPaint.ascent()) / 2, kavenHintPaint);
+    }
+
+    /** A heavily blurred copy: shrunk to a sixteenth, stack-blurred, then stretched back when drawn. */
+    private static Bitmap kavenBlur(Bitmap source) {
+        try {
+            final int width = Math.max(4, source.getWidth() / 16);
+            final int height = Math.max(4, source.getHeight() / 16);
+            final Bitmap small = Bitmap.createScaledBitmap(source, width, height, true);
+            final Bitmap blurred = small.getConfig() == Bitmap.Config.ARGB_8888 && small.isMutable() ? small : small.copy(Bitmap.Config.ARGB_8888, true);
+            Utilities.stackBlurBitmap(blurred, Math.max(3, Math.min(width, height) / 4));
+            return blurred;
+        } catch (Throwable e) {
+            return null;
         }
     }
 

@@ -59,6 +59,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.kaven.KavenAbPolls;
 import org.telegram.messenger.utils.CountdownTimer;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.messenger.utils.tlutils.TlUtils;
@@ -179,6 +180,18 @@ class ChatMessagePoll {
                 subtitle = getString(R.string.PublicPoll);
             } else {
                 subtitle = getString(R.string.AnonymousPoll);
+            }
+            // Kaven: readers are told the poll has versions (KAVEN.md), plus question index when multi-question.
+            final org.telegram.messenger.kaven.KavenAbTag kavenTag = KavenAbPolls.tagOf(messageObject);
+            if (kavenTag != null) {
+                String kavenLabel = getString(R.string.KavenPollWithVersions);
+                final int qCount = KavenAbPolls.questionCount(messageObject, cell.currentAccount);
+                if (qCount > 1) {
+                    kavenLabel = kavenLabel + " · " + LocaleController.formatString(R.string.KavenPollQuestionOf, kavenTag.questionIndex + 1, qCount);
+                } else if (kavenTag.questionIndex > 0) {
+                    kavenLabel = kavenLabel + " · " + LocaleController.formatString(R.string.KavenPollQuestionNum, kavenTag.questionIndex + 1);
+                }
+                subtitle = cell.pollClosed ? getString(R.string.FinalResults) + " · " + kavenLabel : kavenLabel;
             }
             cell.lastPoll = media.poll;
             cell.lastPollResults = media.results.results;
@@ -409,6 +422,10 @@ class ChatMessagePoll {
                 final int mediaWidth = cell.backgroundWidth - dp(13) - dp(2) - dp(2);
                 String attachPath = PollAttachedMediaPack.getAttachPath(messageObject.messageOwner, PollAttachedMediaPack.INDEX_DESCRIPTION);
                 contentDrawable.setMedia(messageObject, media.attached_media, messageObject, mediaWidth, attachPath, !messageIdChanged);
+                // Kaven: a version's picture is blurred until tapped; its video says to watch it to the end (KAVEN.md).
+                final int kavenLock = KavenAbPolls.lockReason(messageObject, cell.currentAccount);
+                contentDrawable.kavenBlurred = kavenLock == KavenAbPolls.LOCK_PICTURE;
+                contentDrawable.setKavenVideoLocked(kavenLock == KavenAbPolls.LOCK_VIDEO);
                 if (contentDrawable.isHasMedia()) {
                     contentWidth = mediaWidth;
                     contentHeight = contentDrawable.getHeightForWidth(contentWidth);
@@ -741,16 +758,19 @@ class ChatMessagePoll {
             cell.namesOffset -= dp(1);
         }
         cell.instantTextNewLine = false;
-        if (public_voters || multiple_choice) {
+        final boolean kavenCanCompare = KavenAbPolls.canCompareResults(messageObject, cell.currentAccount);
+        if (public_voters || multiple_choice || kavenCanCompare) {
             int instantTextWidth = 0;
-            for (int a = 0; a < 3; a++) {
+            for (int a = 0; a < 4; a++) {
                 String str;
                 if (a == 0) {
                     str = getString(R.string.PollViewResultsNoCaps);
                 } else if (a == 1) {
                     str = getString(R.string.PollSubmitVotesNoCaps);
-                } else {
+                } else if (a == 2) {
                     str = getString(R.string.NoVotes);
+                } else {
+                    str = getString(R.string.KavenPollCompareVersions);
                 }
                 instantTextWidth = Math.max(instantTextWidth, (int) Math.ceil(Theme.chat_instantViewPaint.measureText(str)));
             }
@@ -826,9 +846,14 @@ class ChatMessagePoll {
         final boolean isAnonymousPoll = !media.poll.public_voters;
 
 
+        final boolean kavenCanCompare = KavenAbPolls.canCompareResults(messageObject, cell.currentAccount);
+
         if (inInputNewOption) {
             instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION;
             instantViewText = getString(R.string.PollButtonSave);
+        } else if (kavenCanCompare && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
+            instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_KAVEN_COMPARE;
+            instantViewText = getString(R.string.KavenPollCompareVersions);
         } else {
             if (canViewHiddenResultsWithoutVote && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
                 if (isAnonymousPoll) {
@@ -1013,6 +1038,10 @@ class ChatMessagePoll {
                     cell.didClickedPollImage(cell, button.pollButtonDrawable.getImageReceiver(), button.answer, button.answer.media, event.getX(), event.getY(), button.answer.unshuffled_index);
                 } else if (cell.currentMessageObject.scheduled) {
                     Toast.makeText(cell.getContext(), getString(cell.currentMessageObject.isTodo() ? R.string.MessageScheduledTodo : R.string.MessageScheduledVote), Toast.LENGTH_LONG).show();
+                } else if (!cell.pollVoted && !cell.pollClosed && KavenAbPolls.isVoteLocked(cell.currentMessageObject, cell.currentAccount)) {
+                    // Kaven: no vote until the picture is revealed, or the video is played to the end.
+                    final boolean kavenVideo = KavenAbPolls.lockReason(cell.currentMessageObject, cell.currentAccount) == KavenAbPolls.LOCK_VIDEO;
+                    Toast.makeText(cell.getContext(), getString(kavenVideo ? R.string.KavenPollWatchFirst : R.string.KavenPollRevealFirst), Toast.LENGTH_SHORT).show();
                 } else {
                     PollButton button = cell.pollButtons.get(cell.pressedVoteButton);
                     TLRPC.PollAnswer answer = button.answer;
@@ -1144,7 +1173,13 @@ class ChatMessagePoll {
             if (mediaPressedIndex != PollAttachedMediaPack.INDEX_NONE) {
                 cell.playSoundEffect(SoundEffectConstants.CLICK);
                 if (mediaPressedIndex == PollAttachedMediaPack.INDEX_DESCRIPTION) {
-                    cell.didClickedPollImage(cell, contentDrawable.getImageReceiver(), null, contentDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_DESCRIPTION);
+                    if (contentDrawable.kavenBlurred) {
+                        // Kaven: the first tap reveals the picture and unlocks the vote; the tap is logged (KAVEN.md).
+                        KavenAbPolls.markRevealed(cell.currentMessageObject, cell.currentAccount);
+                        contentDrawable.kavenBlurred = false;
+                    } else {
+                        cell.didClickedPollImage(cell, contentDrawable.getImageReceiver(), null, contentDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_DESCRIPTION);
+                    }
                 } else if (mediaPressedIndex == PollAttachedMediaPack.INDEX_EXPLANATION) {
                     cell.didClickedPollImage(cell, explanationDrawable.getImageReceiver(), null, explanationDrawable.getMedia(), x, y, PollAttachedMediaPack.INDEX_EXPLANATION);
                 }

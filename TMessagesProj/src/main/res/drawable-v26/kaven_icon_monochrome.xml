@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaven themed monochrome app icon: A1 Split-Delta mark (KAVEN.md). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M52.55,32.25 L29.00,70.75 L79.00,70.75 L55.45,32.25 L55.45,43.55 L68.62,65.09 L39.38,65.09 L52.55,43.55 Z" />
+</vector>

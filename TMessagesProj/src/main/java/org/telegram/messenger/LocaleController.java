@@ -687,6 +687,17 @@ public class LocaleController {
         languages.add(localeInfo);
         languagesDict.put(localeInfo.shortName, localeInfo);
 
+        // Kaven: include Hebrew (RTL) as a built-in language so Hebrew works even on Telegram's test servers.
+        localeInfo = new LocaleInfo();
+        localeInfo.name = "עברית";
+        localeInfo.nameEnglish = "Hebrew";
+        localeInfo.shortName = localeInfo.pluralLangCode = "he";
+        localeInfo.pathToFile = null;
+        localeInfo.builtIn = true;
+        localeInfo.isRtl = true;
+        languages.add(localeInfo);
+        languagesDict.put(localeInfo.shortName, localeInfo);
+
         loadOtherLanguages();
         if (remoteLanguages.isEmpty()) {
             AndroidUtilities.runOnUIThread(() -> loadRemoteLanguages(UserConfig.selectedAccount));
@@ -4784,7 +4795,17 @@ public class LocaleController {
         final Context context = ApplicationLoader.applicationContext;
         String value;
 
-        if (BuildVars.USE_CLOUD_STRINGS) {
+        // Kaven: the build has its own name (KAVEN.md); Telegram's cloud strings would turn it back into "Telegram".
+        final boolean kavenAppName = stringRes == R.string.AppName || stringRes == R.string.AppNameBeta
+            || "AppName".equals(key) || "AppNameBeta".equals(key);
+        // Kaven: serve bundled Hebrew strings for KavenPoll* keys when the user picks Hebrew in-app.
+        if (stringRes != 0 && org.telegram.messenger.kaven.KavenAbHebrew.isHebrew(currentLocale, currentLocaleInfo != null ? currentLocaleInfo.shortName : null)) {
+            String kavenHe = org.telegram.messenger.kaven.KavenAbHebrew.get(stringRes);
+            if (kavenHe != null) {
+                return kavenHe;
+            }
+        }
+        if (BuildVars.USE_CLOUD_STRINGS && !kavenAppName) {
             value = localizationExternal.getByResNameOrResId(context, key, stringRes);
             if (value != null) {
                 return value;
