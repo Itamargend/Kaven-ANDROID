@@ -124,7 +124,7 @@ No Telegram API keys are committed to this repository.
    ./gradlew :TMessagesProj_App:assembleAfatDebug
    ```
 4. **Test servers:** Tick **Test Backend** on the debug build's login screen and sign in with a Telegram test-server account.
-5. **Testing Reader A / Reader B on one device (debug builds):** Place a single-line file `kaven_demo_reader.txt` containing `reader:A` or `reader:B` in the app's files directory (`files/kaven_demo_reader.txt`) and relaunch to preview the subscriber split without a second phone number; delete the file to return to Owner mode.
+5. **Testing Reader A / Reader B on one device (debug builds):** Place a single-line file `kaven_demo_reader.txt` containing `A` or `B` in the app's files directory (`files/kaven_demo_reader.txt`) and relaunch to preview the subscriber split without a second phone number; delete the file to return to Owner mode.
 
 For full cross-platform implementation maps and design notes, see [`KAVEN.md`](KAVEN.md), [`KAVEN-PLAN.md`](KAVEN-PLAN.md), and [`KAVEN-POLL-MAP.md`](KAVEN-POLL-MAP.md).
 
